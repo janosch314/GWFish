@@ -305,7 +305,7 @@ class LALFD_Waveform(Waveform):
                 self.gw_params['spin_2x'], self.gw_params['spin_2y'], self.gw_params['spin_2z'],
                 self.gw_params['luminosity_distance'] * lal.PC_SI * 1e6,  # in [m]
                 self.gw_params['iota'],
-                0, # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
+                self.gw_params['phase'], # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
                 0, # longAscNodes, longitude of ascending nodes
                 0, # eccentricity
                 0, # meanPerAno, mean anomaly at reference epoch
@@ -319,12 +319,12 @@ class LALFD_Waveform(Waveform):
             logging.warning("{} does not allow arbitrary frequency vectors "
                             "in LALSimulation, using standard frequency vector."
                             "Try calling this waveform outside lalsim.".format(self.name))
-            logging.warning("Parameters phiRef, longAscNodes, eccentricity, meanPerAno"
+            logging.warning("Parameters longAscNodes, eccentricity, meanPerAno"
                             "are set to zero.")
 
     def _update_frequency_range_indices(self):
-        self.idx_low = int(self.f_min / self.delta_f)
-        self.idx_high = int(self.f_max / self.delta_f)
+        self.idx_low = round(self.f_min / self.delta_f)
+        self.idx_high = round(self.f_max / self.delta_f)
 
     def _lal_fd_strain_adjust_frequency_range(self):
         """ Frequency array starts from zero, so we need to mask some frequencies """
@@ -398,7 +398,7 @@ class LALTD_Waveform(LALFD_Waveform):
                 self.gw_params['spin_2x'], self.gw_params['spin_2y'], self.gw_params['spin_2z'],
                 self.gw_params['luminosity_distance'] * lal.PC_SI * 1e6,  # in [m]
                 self.gw_params['iota'],
-                0, # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
+                self.gw_params['phase'], # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
                 0, # longAscNodes, longitude of ascending nodes
                 0, # eccentricity
                 0, # meanPerAno, mean anomaly at reference epoch
@@ -408,7 +408,7 @@ class LALTD_Waveform(LALFD_Waveform):
                 self._params_lal,
                 self._approx_lal
             ]
-            logging.warning("Parameters phiRef, longAscNodes, eccentricity, meanPerAno"
+            logging.warning("Parameters longAscNodes, eccentricity, meanPerAno"
                             "are set to zero.")
         else:
             raise ValueError('Waveform approximant is not implemented in time-domain in LALSimulation.')
