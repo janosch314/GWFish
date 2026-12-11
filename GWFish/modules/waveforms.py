@@ -20,6 +20,7 @@ import GWFish.modules.auxiliary as aux
 import GWFish.modules.fft as fft
 
 DEFAULT_WAVEFORM_MODEL = 'IMRPhenomD'
+DEFAULT_F_REF = 50.
 
 def convert_args_list_to_float(*args_list):
     """
@@ -186,13 +187,13 @@ class Waveform:
     @property
     def f_ref(self):
         """
-        Setting reference frequency to minimum frequency if not specified
+        Setting reference frequency to default if not specified
         """
         if self._f_ref is None:
             if 'f_ref' in self.data_params:
                 self._f_ref = self.data_params['f_ref']
             else:
-                self._f_ref = self.frequencyvector[0]
+                self._f_ref = DEFAULT_F_REF
         return self._f_ref
 
     @property
@@ -304,7 +305,7 @@ class LALFD_Waveform(Waveform):
                 self.gw_params['spin_2x'], self.gw_params['spin_2y'], self.gw_params['spin_2z'],
                 self.gw_params['luminosity_distance'] * lal.PC_SI * 1e6,  # in [m]
                 self.gw_params['iota'],
-                0, # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
+                self.gw_params['phase'], # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
                 0, # longAscNodes, longitude of ascending nodes
                 0, # eccentricity
                 0, # meanPerAno, mean anomaly at reference epoch
@@ -318,12 +319,12 @@ class LALFD_Waveform(Waveform):
             logging.warning("{} does not allow arbitrary frequency vectors "
                             "in LALSimulation, using standard frequency vector."
                             "Try calling this waveform outside lalsim.".format(self.name))
-            logging.warning("Parameters phiRef, longAscNodes, eccentricity, meanPerAno"
+            logging.warning("Parameters longAscNodes, eccentricity, meanPerAno"
                             "are set to zero.")
 
     def _update_frequency_range_indices(self):
-        self.idx_low = int(self.f_min / self.delta_f)
-        self.idx_high = int(self.f_max / self.delta_f)
+        self.idx_low = round(self.f_min / self.delta_f)
+        self.idx_high = round(self.f_max / self.delta_f)
 
     def _lal_fd_strain_adjust_frequency_range(self):
         """ Frequency array starts from zero, so we need to mask some frequencies """
@@ -349,11 +350,11 @@ class LALFD_Waveform(Waveform):
         self.hf_plus_out, self.hf_cross_out = self._lal_hf_plus.data.data, self._lal_hf_cross.data.data
 
     def _fd_phase_correction_geocent_time(self):
-        """ Add initial 2pi*f*tc - phic - pi/4 to phase """
-        phi_in = np.exp(1.j*(2*self.frequencyvector*np.pi*self.gw_params['geocent_time']))
+        """ LAL's waveform convention to the coalescence time: multiply by exp(-2 pi i f tc) """
+        phi_in = np.exp(-1.j*(2*self.frequencyvector*np.pi*self.gw_params['geocent_time']))
 
-        hfp = phi_in * np.conjugate(self.hf_plus_out)  # it's already multiplied by the phase
-        hfc = phi_in * np.conjugate(self.hf_cross_out)
+        hfp = phi_in * self.hf_plus_out        # it's already multiplied by the phase, no conjugation now! 
+        hfc = phi_in * self.hf_cross_out
 
         return hfp, hfc
 
@@ -397,7 +398,7 @@ class LALTD_Waveform(LALFD_Waveform):
                 self.gw_params['spin_2x'], self.gw_params['spin_2y'], self.gw_params['spin_2z'],
                 self.gw_params['luminosity_distance'] * lal.PC_SI * 1e6,  # in [m]
                 self.gw_params['iota'],
-                0, # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
+                self.gw_params['phase'], # phiRef, the phase at f_ref or peak amplitude (depends on waveform)
                 0, # longAscNodes, longitude of ascending nodes
                 0, # eccentricity
                 0, # meanPerAno, mean anomaly at reference epoch
@@ -407,7 +408,7 @@ class LALTD_Waveform(LALFD_Waveform):
                 self._params_lal,
                 self._approx_lal
             ]
-            logging.warning("Parameters phiRef, longAscNodes, eccentricity, meanPerAno"
+            logging.warning("Parameters longAscNodes, eccentricity, meanPerAno"
                             "are set to zero.")
         else:
             raise ValueError('Waveform approximant is not implemented in time-domain in LALSimulation.')
@@ -571,8 +572,8 @@ class TaylorF2(Waveform):
         self.psi *= 3. / (128. * eta * v ** 5)
         self.psi += 2. * np.pi * ff * tc - phic - np.pi / 4.
     
-        phase = np.exp(1.j * self.psi)
-        polarizations = np.hstack((hp * phase, hc * 1.j * phase))
+        phase = np.exp(-1.j * self.psi)
+        polarizations = np.hstack((hp * phase, hc * -1.j * phase))
 
         # very crude high-f cut-off:
         polarizations[np.where(ff[:,0] > 4 * f_isco), :] = 0.j
@@ -855,7 +856,7 @@ class IMRPhenomD(Waveform):
     
     
         # Construct the phase
-        phase = np.exp(1.j * psi_tot)
+        phase = np.exp(-1.j * psi_tot)
         #########################################################################################################
         #########################################################################################################
         #########################################################################################################
@@ -971,7 +972,7 @@ class IMRPhenomD(Waveform):
     
         hp = amp_tot*0.5*(1 + np.cos(iota)**2.)
         hc = amp_tot*np.cos(iota)
-        polarizations = np.hstack((hp * phase, hc * 1.j * phase))
+        polarizations = np.hstack((hp * phase, hc * -1.j * phase))
     
         self._frequency_domain_strain = polarizations
 

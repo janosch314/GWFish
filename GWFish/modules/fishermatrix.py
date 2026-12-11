@@ -3,6 +3,7 @@ import GWFish.modules.waveforms as wf
 import GWFish.modules.detection as det
 import GWFish.modules.auxiliary as aux
 import GWFish.modules.fft as fft
+import GWFish.modules.fishermatrix_lgwa as lgwa
 
 import copy
 import pandas as pd
@@ -16,21 +17,44 @@ from pathlib import Path
 def invertSVD(matrix):
     thresh = 1e-10
 
-    dm = np.sqrt(np.diag(matrix))
+    # --- Protect against bad diagonals ---
+    diag = np.diag(matrix)
+
+    # If diagonal has non-positive entries, skip inversion
+    if np.any(diag <= 0) or np.any(~np.isfinite(diag)):
+        return None, None
+
+    dm = np.sqrt(diag)
     normalizer = np.outer(dm, dm)
+
+    # Avoid division problems
     matrix_norm = matrix / normalizer
 
-    [U, S, Vh] = np.linalg.svd(matrix_norm)
+    # Check matrix validity before SVD
+    if not np.all(np.isfinite(matrix_norm)):
+        return None, None
 
-    kVal = sum(S > thresh)
-    
-    logging.debug(f'Inverting a matrix keeping {kVal}/{len(S)} singular values')
-    
-    matrix_inverse_norm = U[:, 0:kVal] @ np.diag(1. / S[0:kVal]) @ Vh[0:kVal, :]
+    try:
+        U, S, Vh = np.linalg.svd(matrix_norm, full_matrices=False)
+    except np.linalg.LinAlgError:
+        return None, None
 
-    # print(matrix @ (matrix_inverse_norm / normalizer))
+    # Keep only significant singular values
+    kVal = np.sum(S > thresh)
+
+    if kVal == 0:
+        return None, None
+
+    S_inv = 1.0 / S[:kVal]
+
+    matrix_inverse_norm = (
+        U[:, :kVal] @ np.diag(S_inv) @ Vh[:kVal, :]
+    )
 
     return matrix_inverse_norm / normalizer, S
+
+
+
 
 def fft_derivs_at_detectors(deriv_list, frequency_vector):
     """
@@ -55,12 +79,13 @@ class Derivative:
 
     eps: 1e-5, this follows the simple "cube root of numerical precision" recommendation, which is 1e-16 for double
     """
-    def __init__(self, waveform, parameters, detector, eps=1e-5, waveform_class=wf.Waveform):
+    def __init__(self, waveform, parameters, detector, eps=1e-5, eps_mass=1e-8, waveform_class=wf.Waveform, f_ref=wf.DEFAULT_F_REF):
         self.waveform = waveform
         self.detector = detector
         self.eps = eps
+        self.eps_mass = eps_mass
         self.waveform_class = waveform_class
-        self.data_params = {'frequencyvector': detector.frequencyvector, 'f_ref': 50.}
+        self.data_params = {'frequencyvector': detector.frequencyvector, 'f_ref': f_ref}
         self.waveform_object = waveform_class(waveform, parameters, self.data_params)
         self.waveform_at_parameters = None
         self.projection_at_parameters = None
@@ -109,14 +134,12 @@ class Derivative:
         if target_parameter == 'luminosity_distance':
             derivative = -1. / self.local_params[target_parameter] * self.projection_at_parameters
         elif target_parameter == 'geocent_time':
-            derivative = 2j * np.pi * self.detector.frequencyvector * self.projection_at_parameters
-        elif target_parameter == 'phase':
-            derivative = -1j * self.projection_at_parameters
+            derivative = -2j * np.pi * self.detector.frequencyvector * self.projection_at_parameters
         else:
             pv = self.local_params[target_parameter]
 
             if target_parameter in ['chirp_mass', 'chirp_mass_source', 'mass_1', 'mass_2', 'mass_1_source', 'mass_2_source']:
-                dp = 1e-8 * pv
+                dp = self.eps_mass * pv
             else:
                 dp = np.maximum(self.eps, self.eps * pv)
 
@@ -154,7 +177,7 @@ class Derivative:
                 signal2 = det.projection(self.pv_set2, self.detector, wave2, t_of_f2 + self.tc)
     
 
-                derivative = np.exp(2j * np.pi * self.detector.frequencyvector \
+                derivative = np.exp(-2j * np.pi * self.detector.frequencyvector \
                                     * self.tc) * (signal2 - signal1) / dp
                                     
         self.waveform_object.update_gw_params(self.local_params)
@@ -165,10 +188,10 @@ class Derivative:
         return self.with_respect_to(target_parameter)
 
 class FisherMatrix:
-    def __init__(self, waveform, parameters, fisher_parameters, detector, eps=1e-5, waveform_class=wf.Waveform):
+    def __init__(self, waveform, parameters, fisher_parameters, detector, eps=1e-5, eps_mass=1e-8, waveform_class=wf.Waveform, f_ref=wf.DEFAULT_F_REF):
         self.fisher_parameters = fisher_parameters
         self.detector = detector
-        self.derivative = Derivative(waveform, parameters, detector, eps=eps, waveform_class=waveform_class)
+        self.derivative = Derivative(waveform, parameters, detector, eps=eps, eps_mass=eps_mass, waveform_class=waveform_class, f_ref=f_ref)
         self.nd = len(fisher_parameters)
         self.fm = None
 
@@ -236,11 +259,14 @@ def compute_detector_fisher(
     detector: det.Detector,
     signal_parameter_values: Union[pd.DataFrame, dict[str, float]],
     fisher_parameters: Optional[list[str]] = None,
+    f_ref = wf.DEFAULT_F_REF,
     waveform_model: str = wf.DEFAULT_WAVEFORM_MODEL,
     waveform_class: type(wf.Waveform) = wf.LALFD_Waveform,
     use_duty_cycle: bool = False,
     redefine_tf_vectors: bool = False,
     long_wavelength: bool = True,
+    eps: float = 1e-5,
+    eps_mass: float = 1e-8,
 ) -> tuple[np.ndarray, float]:
     """Compute the Fisher matrix and SNR for a single detector.
     
@@ -280,7 +306,7 @@ def compute_detector_fisher(
     """
     data_params = {
         'frequencyvector': detector.frequencyvector,
-        'f_ref': 50.
+        'f_ref': f_ref
     }
     waveform_obj = waveform_class(waveform_model, signal_parameter_values, data_params)
     wave = waveform_obj()
@@ -301,12 +327,15 @@ def compute_detector_fisher(
         else:
             fisher_parameters = signal_parameter_values.columns
 
-    return FisherMatrix(waveform_model, signal_parameter_values, fisher_parameters, detector, waveform_class=waveform_class).fm, detector_SNR_square
+    return FisherMatrix(waveform_model, signal_parameter_values, fisher_parameters, detector, waveform_class=waveform_class, f_ref=f_ref, eps=eps, eps_mass=eps_mass).fm, detector_SNR_square
 
 def compute_network_errors(
     network: det.Network,
     parameter_values: pd.DataFrame,
     fisher_parameters: Optional[list[str]] = None,
+    f_ref = wf.DEFAULT_F_REF,
+    f_lgwa = None,
+    lunarLikelihood = None,
     waveform_model: str = wf.DEFAULT_WAVEFORM_MODEL,
     waveform_class = wf.LALFD_Waveform,
     use_duty_cycle: bool = False,
@@ -315,6 +344,8 @@ def compute_network_errors(
     save_matrices_path: Union[Path, str] = Path('.'),
     matrix_naming_postfix: str = '',
     long_wavelength: bool = True,
+    eps: float = 1e-5,
+    eps_mass: float = 1e-8,
 ) -> tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
     """
     Compute Fisher matrix errors for a network whose
@@ -385,15 +416,28 @@ def compute_network_errors(
         signal_parameter_values = parameter_values.iloc[k]
 
         for detector in network.detectors:
+
+            if (detector.name=='LGWA') or (detector.name=='LGWA_Soundcheck'):
+
+                #print('I am finally on the moon')
+
+                signal_parameter_values_lgwa = lgwa.from_gwfish2lgwa_paramnames(signal_parameter_values)
+                
+                detector_fisher, detector_snr_square = lgwa.compute_detector_fisher(f_lgwa, lunarLikelihood, signal_parameter_values_lgwa, fisher_parameters, eps=eps, eps_mass=eps_mass)
             
-            detector_fisher, detector_snr_square = compute_detector_fisher(detector, signal_parameter_values, fisher_parameters, waveform_model, waveform_class, use_duty_cycle, long_wavelength = long_wavelength)
-            
+            else:
+                detector_fisher, detector_snr_square = compute_detector_fisher(detector, signal_parameter_values, fisher_parameters, f_ref, waveform_model, 
+                                                                           waveform_class, use_duty_cycle, long_wavelength = long_wavelength,
+                                                                           eps=eps, eps_mass=eps_mass)
+
             network_snr_square += detector_snr_square
-        
+
             if np.sqrt(detector_snr_square) > detector_snr_thr:
                 network_fisher_matrix += detector_fisher
-
-        network_fisher_inverse, _ = invertSVD(network_fisher_matrix)
+        if network_snr_square == 0.:
+            continue
+        else:
+            network_fisher_inverse, _ = invertSVD(network_fisher_matrix)
         
         if save_matrices:
             fisher_matrices[k, :, :] = network_fisher_matrix
@@ -485,6 +529,8 @@ def analyze_and_save_to_txt(
     fisher_parameters: list[str],
     sub_network_ids_list: list[list[int]],
     population_name: str,
+    f_lgwa = None,
+    lunarLikelihood = None,
     save_path: Optional[Union[Path, str]] = None,
     save_matrices: bool = False,
     decimal_output_format: str = '%.3E',
@@ -510,6 +556,8 @@ def analyze_and_save_to_txt(
             network=partial_network,
             parameter_values=parameter_values,
             fisher_parameters=fisher_parameters,
+            f_lgwa = f_lgwa,
+            lunarLikelihood = lunarLikelihood,
             save_matrices=save_matrices,
             save_matrices_path=save_path,
             matrix_naming_postfix='_'.join(filename.split('_')[1:]),
