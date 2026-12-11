@@ -28,12 +28,12 @@ VOY:
         df:               1./4.    
         npoints:          5000           
         arm_length:       4000      
-CE1:
+CE20:
         lat:              46.5 * np.pi / 180.
         lon:              -119.4 * np.pi / 180.
         opening_angle:    np.pi / 2.
         azimuth:          126. * np.pi / 180.
-        psd_data:         CE1_psd.txt
+        psd_data:         CE20_psd.txt
         duty_factor:      0.85
         detector_class:   earthL
         plotrange:        10, 1000, 1e-25, 1e-20
@@ -43,12 +43,12 @@ CE1:
         df:               1./4.    
         npoints:          5000 
         arm_length:       20000
-CE2:
+CE40:
         lat:              46.5 * np.pi / 180.
         lon:              -119.4 * np.pi / 180.
         opening_angle:    np.pi / 2.
         azimuth:          126. * np.pi / 180.
-        psd_data:         CE2_psd.txt
+        psd_data:         CE40_psd.txt
         duty_factor:      0.85
         detector_class:   earthL
         plotrange:        10, 1000, 1e-25, 1e-20
