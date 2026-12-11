@@ -1,4 +1,6 @@
 *.pyc
+*.nbi
+*.nbc
 *.txt
 GWFish.egg-info/
 build/

@@ -57,6 +57,23 @@ __Non-Earth-bound__ `lunararray` and `satellitesolarorbit`-type detectors requir
 
 - __`mission_lifetime`__ (`float`): expected mission duration, in seconds.
 
+`lunararray`-type detectors also need a stored lunar frame for their site,
+`GWFish/data/lunar_frame_lat<lat>_lon<lon>.npz` (latitude and longitude in degrees).
+It holds the local vertical, north and east directions in ICRS between 2005 and 2055,
+from which `GWFish.modules.ephemeris.LunarStationEphemeris` gets the orientation of the
+station and its barycentric position (the Moon's centre plus the lunar radius along the vertical).
+Each component measures $h_{ij} e^{(1)}_i e^{(2)}_j$, with $e^{(1)}$ the vertical and $e^{(2)}$
+the horizontal direction at `azimuth`, counted from east towards north
+(if `azimuth` is empty, two components are used, at 0 and $\pi/2$).
+
+After changing `lat` or `lon` of a lunar detector, or to cover other years, recompute the frame
+(this needs [lunarsky](https://github.com/aelanman/lunarsky), which downloads JPL kernels on first use):
+
+```python
+from GWFish.modules.ephemeris import compute_lunar_frame
+compute_lunar_frame('LGWA')  # reads lat and lon of LGWA from detectors.yaml
+```
+
 (#included-detectors)=
 ### Included detectors
 

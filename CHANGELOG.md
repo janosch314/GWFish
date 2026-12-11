@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Accurate geometry for `lunararray` detectors (LGWA), used through the same functions as every other detector
+    - The local frame of the station (vertical, north, east) follows the Moon's actual orientation in ICRS,
+        read from a stored lunar frame in `GWFish/data/lunar_frame_lat<lat>_lon<lon>.npz` (2005 to 2055);
+        before, the frame rotated about the ICRS pole with a mean lunar sidereal time, 22 deg off the lunar spin axis
+    - The time delay uses the position of the station (Moon centre plus lunar radius along the vertical), not the Moon centre
+    - `MoonEphemeris` interpolates cubically on a 1-hour grid (it was linear on a 12-hour grid, with errors up to ~2000 km)
+    - `ephemeris.compute_lunar_frame(detector_name)` recomputes the stored frame with lunarsky
+        for the position in `detectors.yaml`; run it after changing the position of a lunar detector
+    - Remove `fishermatrix_lgwa`, the LGWA special case in `compute_network_errors`, and its
+        `f_lgwa` and `lunarLikelihood` arguments (also in `analyze_and_save_to_txt`); the external
+        `lgwa_response` package is no longer used
+
 - Add Solar-Centered ephemeris computed through astropy/jplephem for Earth and Moon-based detectors: `modules.ephemeris`
     - Phase shift is now computed from there during the projection
 - Refactor temporal truncation with detector lifetime, now shared across detector classes

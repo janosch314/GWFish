@@ -32,7 +32,9 @@ def extrinsic(draw):
         st.floats(min_value=0, max_value=2 * np.pi),
     )
     gps_time = draw(
-        st.floats(min_value=4e8, max_value=3786480018.0),  # 1992 to 2100
+        # March 2015 to 2055: over its 10-year lifetime (10 * 3.16e7 s),
+        # LGWA needs its stored lunar frame (2005 to 2055)
+        st.floats(min_value=1.11e9, max_value=2366409618.0),
     )
     theta_jn = draw(
         st.floats(min_value=0., max_value=np.pi)
@@ -310,7 +312,7 @@ def test_horizon_with_network_against_single_detector(mass):
         'theta_jn': 0., 
         'psi': 0., 
         'phase': 0., 
-        'geocent_time': 1e9,
+        'geocent_time': 1.8e9,  # LGWA needs its stored lunar frame (2005 to 2055)
         'ra': 1.,
         'dec': 1.5
     }

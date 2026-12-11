@@ -69,16 +69,11 @@ class DetectorComponent:
 
             self.lat = eval(str(detector_def['lat']))
             self.lon = eval(str(detector_def['lon']))
-            self.ephem = ephem.MoonEphemeris()
-            
-            self.azimuth = eval(str(detector_def['azimuth']))
+            # position and local frame (vertical, north, east) from the stored lunar ephemeris
+            self.ephem = ephem.LunarStationEphemeris(self.lat, self.lon)
 
-            self.e_long = np.array([-np.sin(self.lon), np.cos(self.lon), 0])
-            self.e_lat = np.array(
-                [-np.sin(self.lat) * np.cos(self.lon), -np.sin(self.lat) * np.sin(self.lon),
-                 np.cos(self.lat)])
-            self.e1 = np.array([np.cos(self.lat) * np.cos(self.lon), np.cos(self.lat) * np.sin(self.lon), np.sin(self.lat)])
-            self.e2 = np.cos(self.azimuth) * self.e_long + np.sin(self.azimuth) * self.e_lat
+            # the channel measures along cos(azimuth) * east + sin(azimuth) * north
+            self.azimuth = eval(str(detector_def['azimuth']))
 
             self.psd_data = np.loadtxt(self.psd_path / detector_def['psd_data'])
             self.psd_data[:, 1] = self.psd_data[:, 1]/eval(str(detector_def['number_stations']))
@@ -233,10 +228,6 @@ def GreenwichMeanSiderealTime(gps):
     # calculate the Greenwhich mean sidereal time
     return np.mod(9.533088395981618 + (gps - 1126260000.) / 3600. * 24. / cst.sidereal_day, 24) * np.pi / 12.
 
-
-def LunarMeanSiderealTime(gps):
-    # calculate the Lunar mean sidereal time
-    return np.mod((gps - 1126260000.) / (3600. * cst.lunar_sidereal_period), 1) * 2. * np.pi
 
 
 def solarorbit(tt, R, eps, a0, b0):
@@ -589,88 +580,50 @@ def projection_earth(parameters, detector, polarizations, timevector, in_band_sl
 
 def projection_moon(parameters, detector, polarizations, timevector, in_band_slice=slice(None)):
     """
-    See Nishizawa et al. (2009) arXiv:0903.0528 for definitions of the polarisation tensors.
-    [u, v, w] represent the Earth-frame
-    [m, n, omega] represent the wave-frame
-    Note1: there is a typo in the definition of the wave-frame in Nishizawa et al.
-    Note2: it is computationally more expensive to use numpy.einsum instead of working with several vector quantities
+    Response of a lunar seismometer array: each component measures the strain
+    h_ij e1_i e2_j, with e1 the local vertical and e2 the horizontal direction of the
+    component (azimuth from east towards north), as in Dyson's half-space model.
+
+    The local frame and the barycentric position of the station come from
+    ephemeris.LunarStationEphemeris, so the frame follows the Moon's actual
+    orientation (pole, rotation, librations) in ICRS.
+    The wave frame [m, n] follows Nishizawa et al. (2009) arXiv:0903.0528,
+    as for the Earth-based detectors.
     """
 
-    # timevector = parameters['geocent_time'] * np.ones_like(timevector)  # switch off Earth's rotation
-
     nt = len(polarizations[:, 0])
-
     components = detector.components
     proj = np.zeros((nt, len(components)), dtype=complex)
 
-    if timevector.ndim == 1:
-        timevector = timevector[:, np.newaxis]
+    times = np.reshape(timevector, -1)[in_band_slice]
+    frequencies = np.reshape(detector.frequencyvector, -1)[in_band_slice]
 
-    # note that RA/DEC are not translated into lunar-centered coordinates! TO BE FIXED
     ra = parameters['ra']
     dec = parameters['dec']
     psi = parameters['psi']
 
+    # wave-frame polarization tensors in ICRS
     theta = np.pi / 2. - dec
-    lmst = LunarMeanSiderealTime(timevector[in_band_slice])
-    phi = ra - lmst
+    u = np.array([np.cos(theta) * np.cos(ra), np.cos(theta) * np.sin(ra), -np.sin(theta)])
+    v = np.array([-np.sin(ra), np.cos(ra), 0.])
+    m = -u * np.sin(psi) - v * np.cos(psi)
+    n = -u * np.cos(psi) + v * np.sin(psi)
+    e_plus = np.outer(m, m) - np.outer(n, n)
+    e_cross = np.outer(m, n) + np.outer(n, m)
 
-    # saving timevector and lmst for plotting
-    # np.save('timevector.npy', timevector)
-    # np.save('lmst.npy', lmst)
+    h_plus = polarizations[in_band_slice, 0]
+    h_cross = polarizations[in_band_slice, 1]
 
-    #start_time = time.time()
-    # u = np.array([np.cos(theta) * np.cos(phi[:,0]), np.cos(theta) * np.sin(phi[:,0]), -np.sin(theta)*np.ones_like(phi[:,0])])
-    ux = np.cos(theta) * np.cos(phi[:, 0])
-    uy = np.cos(theta) * np.sin(phi[:, 0])
-    uz = -np.sin(theta)
-    # v = np.array([-np.sin(phi[:,0]), np.cos(phi[:,0]), np.zeros_like(phi[:,0])])
-    vx = -np.sin(phi[:, 0])
-    vy = np.cos(phi[:, 0])
-    vz = 0
-    # print("Creating vectors u,v: %s seconds" % (time.time() - start_time))
+    for k, component in enumerate(components):
+        vertical, north, east = component.ephem.frame(times)
+        horizontal = np.cos(component.azimuth) * east + np.sin(component.azimuth) * north
 
-    # start_time = time.time()
-    # m = -u * np.sin(psi) - v * np.cos(psi)
-    mx = -ux * np.sin(psi) - vx * np.cos(psi)
-    my = -uy * np.sin(psi) - vy * np.cos(psi)
-    mz = -uz * np.sin(psi) - vz * np.cos(psi)
-    # n = -u * np.cos(psi) + v * np.sin(psi)
-    nx = -ux * np.cos(psi) + vx * np.sin(psi)
-    ny = -uy * np.cos(psi) + vy * np.sin(psi)
-    nz = -uz * np.cos(psi) + vz * np.sin(psi)
-    # print("Creating vectors m, n: %s seconds" % (time.time() - start_time))
+        f_plus = np.einsum('ti,ij,tj->t', vertical, e_plus, horizontal)
+        f_cross = np.einsum('ti,ij,tj->t', vertical, e_cross, horizontal)
 
-    # start_time = time.time()
-    # hpij = np.einsum('ij,kj->jik', m, m) - np.einsum('ij,kj->jik', n, n)
-    # hcij = np.einsum('ij,kj->jik', m, n) + np.einsum('ij,kj->jik', n, m)
-    # hij = np.einsum('i,ijk->ijk', polarizations[:, 0], hpij) + np.einsum('i,ijk->ijk', polarizations[:, 1], hcij)
-    hxx = polarizations[in_band_slice, 0] * (mx * mx - nx * nx) + polarizations[in_band_slice, 1] * (mx * nx + nx * mx)
-    hxy = polarizations[in_band_slice, 0] * (mx * my - nx * ny) + polarizations[in_band_slice, 1] * (mx * ny + nx * my)
-    hxz = polarizations[in_band_slice, 0] * (mx * mz - nx * nz) + polarizations[in_band_slice, 1] * (mx * nz + nx * mz)
-    hyy = polarizations[in_band_slice, 0] * (my * my - ny * ny) + polarizations[in_band_slice, 1] * (my * ny + ny * my)
-    hyz = polarizations[in_band_slice, 0] * (my * mz - ny * nz) + polarizations[in_band_slice, 1] * (my * nz + ny * mz)
-    hzz = polarizations[in_band_slice, 0] * (mz * mz - nz * nz) + polarizations[in_band_slice, 1] * (mz * nz + nz * mz)
-    #print("Calculation GW tensor: %s seconds" % (time.time() - start_time))
+        phase_shift = component.ephem.phase_term(ra, dec, times, frequencies)
 
-    # start_time = time.time()
-    for k in np.arange(len(components)):
-        e1 = components[k].e1
-        e2 = components[k].e2
-        
-        phase_shift = components[k].ephem.phase_term(ra, dec, np.squeeze(timevector)[in_band_slice], np.squeeze(detector.frequencyvector)[in_band_slice])
-
-        # proj[:, k] = np.einsum('i,jik,k->j', e1, hij, e2)
-        proj[in_band_slice, k] = e1[0] * e2[0] * hxx \
-                     + e1[1] * e2[1] * hyy \
-                     + e1[2] * e2[2] * hzz \
-                     + (e1[0] * e2[1] + e2[0] * e1[1]) * hxy \
-                     + (e1[0] * e2[2] + e2[0] * e1[2]) * hxz \
-                     + (e1[1] * e2[2] + e2[1] * e1[2]) * hyz
-                     
-        proj[in_band_slice, k] *= np.exp(-1.j * phase_shift)
-
-    #print("Calculation of projection: %s seconds" % (time.time() - start_time))
+        proj[in_band_slice, k] = (h_plus * f_plus + h_cross * f_cross) * np.exp(-1.j * phase_shift)
 
     return proj
 

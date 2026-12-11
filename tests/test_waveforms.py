@@ -70,7 +70,9 @@ def test_max_f_cutoff_signal_duration(redefine_tf_vectors):
         'dec': -0.41,
         'psi': 1.6,
         'phase': 0,
-        'geocent_time': 1187008882, 
+        # the signal at 0.13 to 0.2 Hz lies ~20 years before geocent_time: keep it within
+        # LGWA's stored lunar frame (2005 to 2055)
+        'geocent_time': 1_800_000_000,
         'max_frequency_cutoff': .2,
     }
 
