@@ -65,7 +65,7 @@ Fisher matrix errors just like discussed in the
 >>> from GWFish.modules.detection import Network
 >>> from GWFish.modules.fishermatrix import compute_network_errors
     
->>> network = Network(['ET', 'CE1', 'CE2'])
+>>> network = Network(['ET', 'CE20', 'CE40'])
 
 >>> detected, snr, errors, sky_localization = compute_network_errors(
 ...    network, 

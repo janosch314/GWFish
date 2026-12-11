@@ -98,7 +98,7 @@ def test_gw190521_full_fisher(plot):
         plot_correlations(np.linalg.inv(fisher), fisher_params)
 
 
-def test_fisher_analysis_output(mocker):
+def test_fisher_analysis_output(mocker, reference):
     params = {
         "mass_1_source": 1.4,
         "mass_2_source": 1.4,
@@ -142,54 +142,13 @@ def test_fisher_analysis_output(mocker):
         "err_dec err_psi err_phase err_geocent_time err_sky_location"
     )
 
-    # data = [
-    #     751.6,
-    #     1.39999999999e00,
-    #     1.39999999999e00,
-    #     1.00000000000e-02,
-    #     4.00000000000e01,
-    #     2.61799387799e00,
-    #     3.45000000000e00,
-    #     -4.09999999999e-01,
-    #     1.60000000000e00,
-    #     0.00000000000e00,
-    #     1.18700888200e09,
-    #     4.14585880e-08,
-    #     4.14585880e-08,
-    #     2.09920985e+00,
-    #     9.25054358e-02,
-    #     3.23901261e-03,
-    #     2.76717809e-03,
-    #     1.74624505e-01,
-    #     3.50802588e-01,
-    #     5.83902445e-05,
-    #     2.57008004e-05,
-    # ]
-    data = [761.6,
-            1.40000000e+00,
-            1.40000000e+00,
-            1.00000000e-02,
-            4.00000000e+01,
-            2.61799388e+00,
-            3.45000000e+00,
-            -4.10000000e-01,
-            1.60000000e+00,
-            0.00000000e+00,
-            1.18700888e+09,
-            3.71590828e-08,
-            3.71590828e-08,
-            2.34748599e+00,
-            1.04523607e-01,
-            3.83515682e-03,
-            3.00391666e-03,
-            1.79771752e-01,
-            3.61496005e-01,
-            6.24007774e-05,
-            3.31926067e-05
-    ]
-    
     assert np.savetxt.call_args.args[0].name == "Errors_ET_test_SNR10.txt"
-    assert np.allclose(np.savetxt.call_args.args[1], data, rtol=0.15)
+    reference.check(
+        "fisher_output_ET_TaylorF2_sky",
+        header.split(),
+        np.savetxt.call_args.args[1],
+        rtol=1e-5,
+    )
 
     assert np.savetxt.call_args.kwargs == {
         "delimiter": " ",
@@ -201,7 +160,7 @@ def test_fisher_analysis_output(mocker):
         ),
     }
 
-def test_fisher_analysis_output_nosky(mocker):
+def test_fisher_analysis_output_nosky(mocker, reference):
     params = {
         "mass_1_source": 1.4,
         "mass_2_source": 1.4,
@@ -247,30 +206,13 @@ def test_fisher_analysis_output_nosky(mocker):
         "err_psi err_phase err_geocent_time"
     )
 
-    data = [
-        751.6,
-        1.400E+00,
-        1.400E+00,
-        1.000E-02,
-        4.000E+01,
-        2.618E+00,
-        3.450E+00,
-        -4.100E-01,
-        1.600E+00,
-        0.000E+00,
-        1.187E+09,
-        4.035E-08,
-        4.035E-08,
-        2.068E+00,
-        9.210E-02,
-        3.223E-03,
-        7.521E-02,
-        1.504E-01,
-        2.529E-05,
-    ]
-
     assert np.savetxt.call_args.args[0].name == "Errors_ET_test_SNR10.txt"
-    assert np.allclose(np.savetxt.call_args.args[1], data, rtol=2e-1)
+    reference.check(
+        "fisher_output_ET_TaylorF2_nosky",
+        header.split(),
+        np.savetxt.call_args.args[1],
+        rtol=1e-5,
+    )
 
     assert np.savetxt.call_args.kwargs == {
         "delimiter": " ",

@@ -1,0 +1,34 @@
+{
+  "description": "Reference values for fisher_output_ET_TaylorF2_sky; regenerate with pytest --update-reference",
+  "generated_at_commit": "fe22672",
+  "generated_on": "2026-12-12",
+  "package_versions": {
+    "numpy": "1.26.4",
+    "scipy": "1.16.3",
+    "astropy": "7.2.4",
+    "lalsuite": "7.26.16"
+  },
+  "values": {
+    "network_SNR": 1158.3783900001279,
+    "mass_1_source": 1.4,
+    "mass_2_source": 1.4,
+    "redshift": 0.01,
+    "luminosity_distance": 40.0,
+    "theta_jn": 2.6179938779914944,
+    "ra": 3.45,
+    "dec": -0.41,
+    "psi": 1.6,
+    "phase": 0.0,
+    "geocent_time": 1187008882.0,
+    "err_mass_1_source": 2.206816253522661e-08,
+    "err_mass_2_source": 2.206816253611978e-08,
+    "err_luminosity_distance": 1.2726761085727942,
+    "err_theta_jn": 0.05674038385719155,
+    "err_ra": 0.0020085343079067025,
+    "err_dec": 0.001568539813702238,
+    "err_psi": 0.09749808777105136,
+    "err_phase": 0.19611038121418345,
+    "err_geocent_time": 3.212645031800824e-05,
+    "err_sky_location": 9.074012584865528e-06
+  }
+}

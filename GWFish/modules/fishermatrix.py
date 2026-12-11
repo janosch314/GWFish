@@ -289,7 +289,7 @@ def compute_detector_fisher(
     >>> print(fisher.shape)
     (9, 9)
     >>> print(f'{np.sqrt(detector_SNR_square):.0f}')
-    260
+    402
     
     ```
     

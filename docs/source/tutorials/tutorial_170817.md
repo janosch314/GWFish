@@ -58,7 +58,7 @@ Once we have this population dictionary, we can compute the required errors by d
 >>> from GWFish.modules.detection import Network
 >>> from GWFish.modules.fishermatrix import compute_network_errors
     
->>> network = Network(['ET', 'CE1', 'CE2'])
+>>> network = Network(['ET', 'CE20', 'CE40'])
 
 >>> detected, snr, errors, sky_localization = compute_network_errors(
 ...    network, 
@@ -67,7 +67,7 @@ Once we have this population dictionary, we can compute the required errors by d
 ... )
 
 >>> print(f'{snr[0]:.0f}')
-285
+283
 
 >>> print(f'{errors[0].shape}')
 (9,)
@@ -106,28 +106,28 @@ The `errors` array contains the one-sigma errors for all the parameters included
 ```python
 >>> for name, error in zip(parameters.keys(), errors[0]):
 ...     print(f'{name}: {error:.2e}') 
-mass_1: 2.23e-03
-mass_2: 2.04e-03
-luminosity_distance: 6.19e+01
-theta_jn: 2.69e-01
-ra: 9.66e-03
-dec: 4.71e-03
-psi: 6.89e-01
-phase: 1.39e+00
-geocent_time: 2.87e-05
+mass_1: 1.85e-03
+mass_2: 1.69e-03
+luminosity_distance: 4.76e+01
+theta_jn: 2.08e-01
+ra: 7.37e-03
+dec: 2.61e-03
+psi: 4.75e-01
+phase: 4.78e-01
+geocent_time: 3.01e-05
 
 ```
 
-So, for example, the error in distance is `61.9`, in the same units as the distance parameter: the estimated error is $\sigma_{d_L} \approx 61.9 \text{Mpc}$.
+So, for example, the error in distance is `47.6`, in the same units as the distance parameter: the estimated error is $\sigma_{d_L} \approx 47.6 \text{Mpc}$.
 
 The sky localization error is given separately: 
 
 ```python
 >>> from GWFish.modules.fishermatrix import sky_localization_percentile_factor
 >>> print(f'{sky_localization[0]:.2e}')
-6.56e-05
+4.04e-05
 >>> print(f'{sky_localization[0] * sky_localization_percentile_factor():.2e}')
-9.91e-01
+6.11e-01
 
 ```
 
@@ -138,7 +138,7 @@ terms of the $90\%$ sky area.
 This computation is common enough for these analysis that GWFish includes a [convenience function](#utility-functions) for it, labelled `sky_localization_percentile_factor`.
 
 With the conversion done, we can say that the $90\%$ sky area for this (very loud
-signal) is expected to be about $\Delta \Omega _{90\%} \approx 1.02 \text{deg}^2$.
+signal) is expected to be about $\Delta \Omega _{90\%} \approx 0.61 \text{deg}^2$.
 
 
 ```{note}
