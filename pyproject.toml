@@ -41,7 +41,6 @@ sphinx-autodoc2 = "^0.5.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.0.1"
-tox = "^3.24.5"
 ipython = "^8.4.0"
 pytest-sugar = "^0.9.6"
 healpy = "^1.16.2"

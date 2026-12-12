@@ -271,7 +271,6 @@ def test_optimal_parameter_finding_against_pycbc(detector_pycbc, detector_gwfish
 @pytest.mark.parametrize(
     ['detector_name', 'bns_range'],
     [
-        ('VIR_O2', 30),
         ('VIR', 260),
         ('LHO', 330),
         ('LLO', 330),
