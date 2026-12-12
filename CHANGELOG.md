@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Add `modules.likelihood`: a zero-noise likelihood built from the same signal model as the Fisher matrix,
+    for posterior sampling, with a wrapper for Bilby (`bilby_likelihood`; Bilby is only needed when it is used),
+    and the tutorial "Posterior sampling with Bilby, compared with Fisher errors"
+
 - Replace the script `CBC_Background.py` with the tutorial "The astrophysical foreground of compact binary signals"
     (`docs/source/tutorials/tutorial_superposed_cbc_signals.md`), updated to the current API and run as a doctest
 
