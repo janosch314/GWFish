@@ -77,20 +77,20 @@ class ZeroNoiseLikelihood:
         return full
 
     def log_likelihood(self, parameters):
-        """Log-likelihood, up to a constant; zero at the injection."""
+        """Log-likelihood, up to a constant; zero at the injection. Returns a Python float."""
         full = self.full_parameters(parameters)
         total = 0.
         for detector, data in zip(self.network.detectors, self.data):
             residual = data - self._signal(detector, full)
             total += np.sum(aux.scalar_product(residual, residual, detector))
-        return -0.5 * total
+        return float(-0.5 * total)
 
     def network_snr(self):
         """Optimal network SNR of the injection."""
-        return np.sqrt(sum(
+        return float(np.sqrt(sum(
             np.sum(aux.scalar_product(data, data, detector))
             for detector, data in zip(self.network.detectors, self.data)
-        ))
+        )))
 
 
 def bilby_likelihood(zero_noise_likelihood):
