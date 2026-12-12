@@ -1,4 +1,5 @@
 from scipy.interpolate import interp1d
+from scipy.integrate import trapezoid 
 import matplotlib.pyplot as plt
 import numpy as np
 import yaml
@@ -710,7 +711,7 @@ def SNR(detector, signals, use_duty_cycle: bool = False, frequencyvector = None)
     SNRs = np.zeros(len(components))
     for k, component in enumerate(components):
         integrand = np.abs(signals[:, k]) ** 2 / component.Sn(frequencyvector)
-        SNRs[k] = np.sqrt(4 * np.trapz(integrand, frequencyvector, axis=0))
+        SNRs[k] = np.sqrt(4 * trapezoid(integrand, frequencyvector, axis=0))
 
         # set SNRs to zero if interferometer is not operating (according to its duty factor [0,1])
         if use_duty_cycle:
