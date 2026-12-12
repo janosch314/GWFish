@@ -4725,10 +4725,9 @@ docs = ["furo", "jaraco.packaging (>=9.3)", "jaraco.tidelift (>=1.4)", "rst.link
 testing = ["big-O", "jaraco.functools", "jaraco.itertools", "more-itertools", "pytest (>=6)", "pytest-black (>=0.3.7)", "pytest-checkdocs (>=2.4)", "pytest-cov", "pytest-enabler (>=2.2)", "pytest-ignore-flaky", "pytest-mypy (>=0.9.1)", "pytest-ruff"]
 
 [extras]
-docs = []
 waveforms = ["lalsuite"]
 
 [metadata]
 lock-version = "2.0"
 python-versions = ">=3.9"
-content-hash = "9ceccbe50438ba8e5e62bd8e2185c507a10251c0ad99bf50ccfda6959828ea36"
+content-hash = "3870845c3e30d19c3296a2e2fb2d644cf8d8f2cb9d99fde59681141f0f105d9e"
