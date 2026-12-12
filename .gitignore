@@ -2,6 +2,8 @@
 *.nbi
 *.nbc
 *.txt
+!GWFish/detector_psd/*.txt
+!injections/*.txt
 GWFish.egg-info/
 build/
 dist/
