@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Replace the script `CBC_Background.py` with the tutorial "The astrophysical foreground of compact binary signals"
+    (`docs/source/tutorials/tutorial_superposed_cbc_signals.md`), updated to the current API and run as a doctest
+
 - Accurate geometry for `lunararray` detectors (LGWA), used through the same functions as every other detector
     - The local frame of the station (vertical, north, east) follows the Moon's actual orientation in ICRS,
         read from a stored lunar frame in `GWFish/data/lunar_frame_lat<lat>_lon<lon>.npz` (2005 to 2055);
