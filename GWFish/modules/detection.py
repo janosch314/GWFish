@@ -107,8 +107,8 @@ class DetectorComponent:
                                       + 8 * np.sin(np.pi * ff * self.L / cst.c) ** 2 * (
                                               2 + np.cos(2 * np.pi * ff * self.L / cst.c)) * S_oms
             else:
-                # instrument noise of T channel
-                self.psd_data[:, 1] = (2 + 4 * np.cos(2 * np.pi * ff * self.L / cst.c)**2) * (
+                # instrument noise of T channel: 2 (1 + 2 cos x)^2 (4 sin^2(x/2) S_pm + S_oms), x = 2 pi f L / c
+                self.psd_data[:, 1] = 2 * (1 + 2 * np.cos(2 * np.pi * ff * self.L / cst.c)) ** 2 * (
                         4 * np.sin(np.pi * ff * self.L / cst.c) ** 2 * S_pm + S_oms)
 
         self.Sn = interp1d(self.psd_data[:, 0], self.psd_data[:, 1], bounds_error=False, fill_value=1.)
