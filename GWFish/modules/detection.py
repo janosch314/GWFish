@@ -80,7 +80,14 @@ class DetectorComponent:
             self.psd_data[:, 1] = self.psd_data[:, 1]/eval(str(detector_def['number_stations']))
         elif detector_def['detector_class'] == 'satellitesolarorbit':
             self.L = eval(str(detector_def['arm_length']))
-            self.eps = self.L / cst.AU / (2 * np.sqrt(3))
+            if 'orbital_offset_angle' not in detector_def:
+                raise KeyError(
+                    f'{self.name}: satellitesolarorbit detectors need orbital_offset_angle, the angle '
+                    'of the constellation from the Earth along the ecliptic in radians '
+                    '(negative if trailing the Earth, e.g. -20 * np.pi / 180. for LISA)'
+                )
+            self.orbital_offset_angle = eval(str(detector_def['orbital_offset_angle']))
+            self.ephem = ephem.SolarOrbitEphemeris(self.L, self.orbital_offset_angle)
 
             
             # psd_data contains proof-mass (PM) and optical-metrology-subsystem (OMS) noise as Doppler noise (y)
@@ -229,22 +236,6 @@ def GreenwichMeanSiderealTime(gps):
     # calculate the Greenwhich mean sidereal time
     return np.mod(9.533088395981618 + (gps - 1126260000.) / 3600. * 24. / cst.sidereal_day, 24) * np.pi / 12.
 
-
-
-def solarorbit(tt, R, eps, a0, b0):
-    w0 = np.sqrt(cst.G * cst.Msol / R ** 3)  # w0 has a 1% error when using this equation for Earth orbit
-
-    a = w0 * tt + a0
-    b = b0 + 2 * np.pi / 3. * np.arange(3)
-    pp = np.zeros((len(tt), 3, 3))
-    # the trajectories describe th cartwheel motion, but not the breathing motion proportional to eps^2
-    for k in np.arange(3):
-        pp[:, k, :] = R * np.hstack((np.cos(a), np.sin(a), np.zeros_like(a))) \
-                      + R * eps * np.hstack((0.5 * np.cos(2 * a - b[k]) - 1.5 * np.cos(b[k]),
-                                             0.5 * np.sin(2 * a - b[k]) - 1.5 * np.sin(b[k]),
-                                             -np.sqrt(3) * np.cos(a - b[k])))
-
-    return pp
 
 
 def yGW(i, j, polarizations, eij, theta, ra, psi, L, ff):
@@ -419,6 +410,14 @@ def in_band_window(
     return slice(i_initial, i_final), new_timevector
 
 def projection_solarorbit(parameters, detector, polarizations, timevector, in_band_slice=slice(None)):
+    """
+    TDI channels A, E, T of a triangular constellation in orbit around the Sun.
+
+    The spacecraft positions come from ephemeris.SolarOrbitEphemeris, in ICRS, so
+    ra, dec and psi are used as given. The signal is delayed by the light travel time
+    to the barycentric position of the constellation centre; the delays between the
+    spacecraft and the centre are part of the single-link responses (yGW).
+    """
     ff = detector.frequencyvector[in_band_slice]
     components = detector.components
 
@@ -426,22 +425,23 @@ def projection_solarorbit(parameters, detector, polarizations, timevector, in_ba
         shape=(len(timevector), len(components)),
         dtype=complex
     )
-    
-    if timevector.ndim == 1:
-        timevector = timevector[:, np.newaxis]
 
-    # note that RA/DEC are not translated into solar-centered coordinates! TO BE FIXED
+    times = np.reshape(timevector, -1)[in_band_slice]
+
     ra = parameters['ra']
     dec = parameters['dec']
     psi = parameters['psi']
 
     theta = np.pi / 2. - dec
 
-    pp = solarorbit(timevector[in_band_slice], cst.AU, components[0].eps, 0., 0.)
+    constellation = components[0].ephem
+    pp = constellation.spacecraft_positions(times)
     eij = (pp[:, [1, 2, 0], :] - pp[:, [2, 0, 1], :]) / components[0].L
 
-    # start_time = time.time()
-    proj[in_band_slice, :] = AET(polarizations[in_band_slice, :], eij, theta, ra, psi, components[0].L, ff)    # print("Calculation of projection: %s seconds" % (time.time() - start_time))
+    phase_shift = constellation.phase_term(ra, dec, times, np.reshape(ff, -1))
+
+    proj[in_band_slice, :] = AET(polarizations[in_band_slice, :], eij, theta, ra, psi, components[0].L, ff) \
+        * np.exp(-1.j * phase_shift)[:, np.newaxis]
 
     return proj
 
@@ -634,8 +634,6 @@ def lisaGWresponse(detector):
     nf = len(ff)
 
     polarizations = np.ones((nf, 2))
-    timevector = np.zeros((nf, 1))
-
     components = detector.components
 
     ra = 0
@@ -644,7 +642,8 @@ def lisaGWresponse(detector):
 
     theta = np.pi / 2. - dec
 
-    pp = solarorbit(timevector, cst.AU, components[0].eps, 0., 0.)
+    # constellation at a fixed reference time: the sky-averaged response does not depend on it
+    pp = np.repeat(components[0].ephem.spacecraft_positions(np.array([1.6e9])), nf, axis=0)
     eij = (pp[:, [1, 2, 0], :] - pp[:, [2, 0, 1], :]) / components[0].L
 
     doppler_to_strain = cst.c / (components[0].L * 2 * np.pi * ff)
@@ -669,9 +668,6 @@ def lisaGWresponse(detector):
         ra = 2 * np.pi * np.random.rand()
         costheta = 2 * np.random.rand() - 1
         psi = 2 * np.pi * np.random.rand()
-
-        pp = solarorbit(timevector, cst.AU, components[0].eps, 0., 0.)
-        eij = (pp[:, [1, 2, 0], :] - pp[:, [2, 0, 1], :]) / components[0].L
 
         doppler_to_strain = cst.c / (components[0].L * 2 * np.pi * ff)
         proj += (doppler_to_strain * AET(polarizations, eij, np.arccos(costheta), ra, psi, components[0].L,

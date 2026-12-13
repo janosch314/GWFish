@@ -15,6 +15,8 @@ class EphemerisInterpolate:
 
     earliest_possible_time = -1000_000_000. # gps time for ~1980
     interp_kind = 1
+    # the interpolation covers the requested times plus a margin of at least this
+    min_margin_seconds = 0.
     
     def __init__(self):
         self.interp_gps_time_range = (0,0)
@@ -81,7 +83,11 @@ class EphemerisInterpolate:
             time_interval = t1 - t0
             if time_interval < self.time_step_seconds:
                 time_interval = self.time_step_seconds
-            self.interp_gps_time_range = t0 - time_interval / 10, t1 + time_interval / 10
+            margin = max(time_interval / 10, self.min_margin_seconds)
+            self.interp_gps_time_range = t0 - margin, t1 + margin
+            if self.min_margin_seconds > 0:
+                # keep the grid step over the margin too
+                time_interval += 2 * margin
             
             # ensure at least two points for linear interpolation, four for cubic
             n_points = int(np.ceil(time_interval / self.time_step_seconds)) + self.interp_kind
@@ -193,6 +199,106 @@ class EarthLocationGCRSEphemeris(EphemerisInterpolate):
             
         return obslocation.data
 
+
+
+# --------------------------------------------------------------------------------------
+# Detectors in orbit around the Sun
+# --------------------------------------------------------------------------------------
+
+# mean obliquity of the ecliptic at J2000 (IAU 2006), between ICRS and the ecliptic frame
+OBLIQUITY_J2000 = np.deg2rad(84381.406 / 3600.)
+
+# rotation taking ecliptic coordinates (x towards the equinox, z towards the
+# north ecliptic pole) to ICRS coordinates
+ECLIPTIC_TO_ICRS = np.array([
+    [1., 0., 0.],
+    [0., np.cos(OBLIQUITY_J2000), -np.sin(OBLIQUITY_J2000)],
+    [0., np.sin(OBLIQUITY_J2000), np.cos(OBLIQUITY_J2000)],
+])
+
+
+class _CubicBodyEphemeris(EphemerisInterpolate):
+    """Barycentric position of the Earth or the Sun, cubic interpolation on a 6-hour grid.
+
+    The interpolation error is about a metre (the Earth's monthly motion about the
+    Earth-Moon barycentre dominates). The interpolation extends at least a year beyond
+    the requested times, so that repeated calls for slightly different signals
+    (e.g. in horizon searches) reuse it.
+    """
+
+    interp_kind = 3
+    min_margin_seconds = 3.156e7
+
+    def __init__(self, body):
+        super().__init__()
+        self.body = body
+
+    @property
+    def time_step_seconds(self):
+        return 6 * 3600.
+
+    def get_icrs_from_times(self, times):
+        return get_body_barycentric(self.body, Time(times, format='gps'), ephemeris='jpl')
+
+
+class SolarOrbitEphemeris(EphemerisInterpolate):
+    """Triangular constellation in orbit around the Sun, such as LISA.
+
+    The centre of the constellation follows the Earth's orbit, at a fixed angle
+    `orbital_offset_angle` from the Earth along the ecliptic (positive in the direction
+    of orbital motion, so LISA, trailing the Earth by 20 deg, has -20 deg): its
+    heliocentric position is the Earth's, rotated by that angle about the ecliptic pole.
+    The three spacecraft perform the cartwheel motion around the centre, in a plane
+    inclined by 60 deg to the ecliptic, with arm length `arm_length` (first order in
+    arm_length / AU, without breathing), as in Dhurandhar et al. (2005), gr-qc/0410093.
+
+    Positions are barycentric and in ICRS, so source positions (ra, dec, psi) are used
+    as given. `get_coordinates` gives the centre, for the time delay of the signal.
+    """
+
+    def __init__(self, arm_length, orbital_offset_angle):
+        super().__init__()
+        self.arm_length = arm_length
+        self.orbital_offset_angle = orbital_offset_angle
+        self.earth = _CubicBodyEphemeris('earth')
+        self.sun = _CubicBodyEphemeris('sun')
+
+    def _sun_and_centre(self, times):
+        """Barycentric ICRS positions of the Sun and the constellation centre, (n, 3) each,
+        and the heliocentric ecliptic longitude of the centre."""
+        sun = np.stack(self.sun.get_coordinates(times), axis=-1)
+        earth = np.stack(self.earth.get_coordinates(times), axis=-1)
+
+        earth_helio_ecl = (earth - sun) @ ECLIPTIC_TO_ICRS  # ICRS -> ecliptic
+        c, s = np.cos(self.orbital_offset_angle), np.sin(self.orbital_offset_angle)
+        rotation = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
+        centre_helio_ecl = earth_helio_ecl @ rotation.T
+
+        longitude = np.arctan2(centre_helio_ecl[:, 1], centre_helio_ecl[:, 0])
+        centre = sun + centre_helio_ecl @ ECLIPTIC_TO_ICRS.T
+        return sun, centre, longitude
+
+    def get_coordinates(self, times):
+        """Barycentric ICRS position of the constellation centre in metres, as (x, y, z)."""
+        times = np.atleast_1d(times)
+        _, centre, _ = self._sun_and_centre(times)
+        return centre[:, 0], centre[:, 1], centre[:, 2]
+
+    def spacecraft_positions(self, times):
+        """Barycentric ICRS positions of the three spacecraft in metres, shape (n, 3, 3)."""
+        times = np.atleast_1d(times)
+        _, centre, a = self._sun_and_centre(times)
+        a = a[:, np.newaxis]
+        b = 2 * np.pi / 3. * np.arange(3)
+
+        # cartwheel offsets in the ecliptic frame, (n, 3 spacecraft, 3 coordinates)
+        offsets = self.arm_length / (2 * np.sqrt(3)) * np.stack((
+            0.5 * np.cos(2 * a - b) - 1.5 * np.cos(b),
+            0.5 * np.sin(2 * a - b) - 1.5 * np.sin(b),
+            -np.sqrt(3) * np.cos(a - b),
+        ), axis=-1)
+
+        return centre[:, np.newaxis, :] + offsets @ ECLIPTIC_TO_ICRS.T
 
 
 # --------------------------------------------------------------------------------------

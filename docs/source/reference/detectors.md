@@ -57,6 +57,18 @@ __Non-Earth-bound__ `lunararray` and `satellitesolarorbit`-type detectors requir
 
 - __`mission_lifetime`__ (`float`): expected mission duration, in seconds.
 
+`satellitesolarorbit`-type detectors also require:
+
+- __`orbital_offset_angle`__ (`float`): angle of the constellation centre from the Earth
+    along the ecliptic, in radians, positive in the direction of the orbital motion
+    (`-20 * np.pi / 180.` for LISA, which trails the Earth by 20 deg).
+
+The centre of the constellation follows the Earth's actual orbit, rotated by this angle about the
+ecliptic pole, and the three spacecraft perform the cartwheel motion around it, in a plane inclined
+by 60 deg to the ecliptic (`GWFish.modules.ephemeris.SolarOrbitEphemeris`).
+Positions are barycentric and in ICRS, like the source positions, and the signal is delayed by
+the light travel time to the constellation.
+
 `lunararray`-type detectors also need a stored lunar frame for their site,
 `GWFish/data/lunar_frame_lat<lat>_lon<lon>.npz` (latitude and longitude in degrees).
 It holds the local vertical, north and east directions in ICRS between 2005 and 2055,
