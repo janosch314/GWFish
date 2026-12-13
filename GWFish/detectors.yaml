@@ -139,6 +139,9 @@ LISA:
         psd_data:         LISA_psd.txt
         duty_factor:      1
         detector_class:   satellitesolarorbit
+        # angle of the constellation centre from the Earth along the ecliptic,
+        # positive in the direction of orbital motion: LISA trails the Earth by 20 deg
+        orbital_offset_angle: -20 * np.pi / 180.
         mission_lifetime: 4 * 3.16e7
         plotrange:        1e-3, 0.3, 1e-22, 1e-19
         fmin:             1e-4

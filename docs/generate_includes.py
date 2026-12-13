@@ -104,7 +104,8 @@ def shape_class_description(detector):
             arm_azimuth = 0.
         return item_prefix + f'Detector on the Moon with a seismometer azimuth of {format_number(arm_azimuth)}rad;\n'
     elif detector["detector_class"] == 'satellitesolarorbit':
-        return item_prefix + f'Space-based detector;\n'
+        offset = float(eval(str(detector["orbital_offset_angle"])))
+        return item_prefix + f'Space-based detector in orbit around the Sun, {format_number(abs(np.rad2deg(offset)))} deg {"behind" if offset < 0 else "ahead of"} the Earth;\n'
     else:
         raise(ValueError(f'Invalid detector class `{detector["detector_class"]}`!'))
 

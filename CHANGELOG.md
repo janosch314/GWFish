@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Accurate orbit for `satellitesolarorbit` detectors (LISA)
+    - The spacecraft positions are computed in ICRS, like the source positions (`ra`, `dec`, `psi`);
+        before, the constellation orbited in the celestial equator instead of the ecliptic (23.4 deg off)
+    - The constellation follows the Earth's actual orbit, at the new `orbital_offset_angle` in
+        `detectors.yaml` (-20 deg for LISA); before, its orbital phase was zero at GPS time 0 and its
+        period 0.4% too long, which put it on the wrong side of the Sun in the 2030s
+    - The signal is delayed by the light travel time to the barycentric position of the constellation,
+        which gives the annual Doppler modulation (up to 500 s); before, there was no such delay
+    - `detection.solarorbit` is replaced by `ephemeris.SolarOrbitEphemeris`
+
 - Add `modules.likelihood`: a zero-noise likelihood built from the same signal model as the Fisher matrix,
     for posterior sampling, with a wrapper for Bilby (`bilby_likelihood`; Bilby is only needed when it is used),
     and the tutorial "Posterior sampling with Bilby, compared with Fisher errors"
