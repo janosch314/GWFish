@@ -266,8 +266,9 @@ def yGW(i, j, polarizations, eij, theta, ra, psi, L, ff):
 
     proj = eij[:, i, :] @ ek
 
+    # strain along the arm, h_ab e_a e_b: the off-diagonal terms appear twice
     h_ifo = eij[:, i, 0] ** 2 * hxx + eij[:, i, 1] ** 2 * hyy + eij[:, i, 2] ** 2 * hzz \
-            + eij[:, i, 0] * eij[:, i, 1] * hxy + eij[:, i, 0] * eij[:, i, 2] * hxz + eij[:, i, 1] * eij[:, i, 2] * hyz
+            + 2 * (eij[:, i, 0] * eij[:, i, 1] * hxy + eij[:, i, 0] * eij[:, i, 2] * hxz + eij[:, i, 1] * eij[:, i, 2] * hyz)
 
     y = 0.5 / (1 + sgn * proj[:, np.newaxis]) * (
             np.exp(2j * np.pi * ff * L / cst.c * (muk / 3. + 1.)) - np.exp(2j * np.pi * ff * L / cst.c * muj / 3.)) * h_ifo[:,np.newaxis]

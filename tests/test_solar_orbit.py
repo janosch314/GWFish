@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import GWFish.modules.ephemeris as ephemeris
-from GWFish.modules.detection import Detector
+from GWFish.modules.detection import Detector, yGW
 
 YEAR = np.linspace(1.6e9, 1.6e9 + 3.156e7, 1000)  # one year, from 2030
 
@@ -82,3 +82,21 @@ NOOFFSET:
 ''')
     with pytest.raises(KeyError, match='orbital_offset_angle'):
         Detector('NOOFFSET', config=config)
+
+
+def test_arm_response_cross_terms():
+    # A wave travelling along -z with psi = 0 has e_plus = diag(-1, 1, 0) and e_cross_xy = 1.
+    # Turning an arm in the x-y plane by 45 deg turns the response to h+ into the response to hx:
+    # h_ab e_a e_b is -1 for h+ along x and +1 for hx along (x + y) / sqrt(2).
+    n = 4
+    ff = np.geomspace(1e-4, 1e-2, n)[:, np.newaxis]
+    other_arms = np.array([[0.3, -0.8, 0.2], [-0.6, 0.1, 0.5]])
+    other_arms /= np.linalg.norm(other_arms, axis=1, keepdims=True)
+
+    def response(arm0, polarizations):
+        eij = np.tile(np.vstack((arm0, other_arms)), (n, 1, 1))
+        return yGW(0, 1, polarizations, eij, theta=0., ra=0., psi=0., L=2.5e9, ff=ff)
+
+    y_plus = response(np.array([1., 0., 0.]), np.tile([1., 0.], (n, 1)))
+    y_cross = response(np.array([1., 1., 0.]) / np.sqrt(2), np.tile([0., 1.], (n, 1)))
+    assert np.allclose(y_cross, -y_plus)
