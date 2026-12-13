@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
     - The signal is delayed by the light travel time to the barycentric position of the constellation,
         which gives the annual Doppler modulation (up to 500 s); before, there was no such delay
     - `detection.solarorbit` is replaced by `ephemeris.SolarOrbitEphemeris`
+    - Fix the arm response in `yGW`: the off-diagonal terms of $h_{ab} e_a e_b$ were counted once instead of
+        twice, which made LISA SNRs too low by up to a factor of 2, depending on the sky position;
+        GWFish's LISA SNRs now agree with BBHx and LISA Analysis Tools to within a few per cent
 
 - Add `modules.likelihood`: a zero-noise likelihood built from the same signal model as the Fisher matrix,
     for posterior sampling, with a wrapper for Bilby (`bilby_likelihood`; Bilby is only needed when it is used),
