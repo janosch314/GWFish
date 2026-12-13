@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
     - Fix the arm response in `yGW`: the off-diagonal terms of $h_{ab} e_a e_b$ were counted once instead of
         twice, which made LISA SNRs too low by up to a factor of 2, depending on the sky position;
         GWFish's LISA SNRs now agree with BBHx and LISA Analysis Tools to within a few per cent
+    - Fix the noise PSD of the T channel: its prefactor was $2 + 4\cos^2 x$ instead of $2(1 + 2\cos x)^2$
+        ($x = 2\pi f L / c$), which made the T noise 3 times too low at low frequencies and missed its zero at $c/(3L)$;
+        the A, E, T PSDs now follow exactly from GWFish's own TDI channels (tests/test_lisa_noise.py)
 
 - Add `modules.likelihood`: a zero-noise likelihood built from the same signal model as the Fisher matrix,
     for posterior sampling, with a wrapper for Bilby (`bilby_likelihood`; Bilby is only needed when it is used),
