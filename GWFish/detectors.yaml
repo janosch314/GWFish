@@ -5,14 +5,14 @@ ET:
         azimuth:          70.5674 * np.pi / 180.
         psd_data:         ET_psd.txt
         duty_factor:      0.85
-        detector_class:   earthDelta
+        detector_class:   earthL
         plotrange:        3, 1000, 1e-25, 1e-20
         fmin:             2.
         fmax:             2048.
         spacing:          geometric
         df:               1./16.
         npoints:          1000   
-        arm_length:       10000           
+        arm_length:       15000           
 VOY:
         lat:              46.5 * np.pi / 180.
         lon:              -119.4 * np.pi / 180.
@@ -134,13 +134,12 @@ LIN:
         npoints:          5000     
         arm_length:       4000
 LISA:
-# the ACC and OMS Doppler-noise PSDs are taken from https://arxiv.org/abs/2108.01167
+	# the ACC and OMS Doppler-noise PSDs are taken from https://arxiv.org/abs/2108.01167
         arm_length:       2.5e9
         psd_data:         LISA_psd.txt
         duty_factor:      1
         detector_class:   satellitesolarorbit
-        # angle of the constellation centre from the Earth along the ecliptic,
-        # positive in the direction of orbital motion: LISA trails the Earth by 20 deg
+        # angle of the constellation centre from the Earth along the ecliptic: LISA trails the Earth by 20 deg
         orbital_offset_angle: -20 * np.pi / 180.
         mission_lifetime: 4 * 3.16e7
         plotrange:        1e-3, 0.3, 1e-22, 1e-19

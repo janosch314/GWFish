@@ -13,10 +13,11 @@ packages = [
     { include = "GWFish" },
     { include = "GWFish/**/*.py" },
 ]
+readme = "README.md"
 
 [tool.poetry.dependencies]
 python = ">=3.9"
-numpy = "^1.22.2"
+numpy = ">=1.22.2"
 tables = "^3.7.0"
 pandas = ">=1.4.1"
 astropy = ">=6.0.1"
@@ -26,6 +27,7 @@ tqdm = "^4.64.0"
 sympy = "^1.10.1"
 lalsuite = {version=">=7.21", optional=true}
 jplephem = "^2.21"
+pyyaml = ">=5.1"
 
 [tool.poetry.group.docs]
 optional = true
