@@ -424,82 +424,25 @@ patterns to zero, and the loudest, nearest signals leave a cross-correlation wit
 band-integrated SNR 17 (for a filter matched to its shape). These are the signals that 
 are subtracted first, and after subtraction this SNR is 0.03.
 
-## A background clustered like the galaxies
+## Signals in a clustered universe
 
-How large is the 45° cross-correlation for a realistic anisotropy? The unresolved 
-sources trace the large-scale distribution of galaxies. Jenkins et al. (2018, 
-Phys. Rev. D 98, 063501) give the angular power spectrum of the astrophysical 
-background in closed form for a galaxy correlation function $\propto r^{-\gamma}$,
-
-$$ C_l = \frac{4\pi\mathcal{A}\; {}_3F_2\!\left(-l,\, l+1,\, 1-\gamma/2;\, 1,\, 2;\, 1\right)}
-{\operatorname{sinc}(\pi\gamma/2)}\,, $$
-
-in the normalisation where $\delta\Omega_{\rm GW}/\bar\Omega_{\rm GW} = \sum a_{lm} Y_{lm}$ 
-and $\langle|a_{lm}|^2\rangle = C_l$. With $\gamma = 1.63$ and their inspiral-regime amplitude 
-$\mathcal{A} = 9\times10^{-5}$, the rms fluctuation per multipole is 
-$\delta_l = \sqrt{(2l+1)\,C_l/4\pi}$. The hypergeometric series terminates, so it is a 
-finite sum:
-
-```python
->>> def clustering_cl(l, amplitude=9e-5, slope=1.63):
-...     c, total, term = 1 - slope / 2, 0., 1.
-...     for k in range(l + 1):
-...         total += term
-...         term *= (-l + k) * (l + 1 + k) * (c + k) / ((1 + k) * (2 + k) * (k + 1))
-...     return 4 * np.pi * amplitude * total / np.sinc(slope / 2)
-
->>> delta = {l: np.sqrt((2 * l + 1) * clustering_cl(l) / (4 * np.pi)) for l in range(1, 9)}
->>> print(', '.join(f"{delta[l]:.3f}" for l in range(1, 9)))
-0.032, 0.037, 0.042, 0.045, 0.048, 0.050, 0.053, 0.055
-
-```
-
-Combined with the response factors $r_l$ of the 45° Sardinia–Lusatia pair (sidereal 
-search, ET 15-km sensitivity, figure above), the expected SNR relative to the aligned 
-isotropic SNR is $(\sum_l \delta_l^2 r_l^2)^{1/2}$:
-
-```python
->>> r_45 = {1: 7.3e-4, 2: 0.050, 3: 8.2e-3, 4: 0.047, 5: 5.4e-3, 6: 6.8e-4, 7: 1.8e-4, 8: 6.9e-5}
->>> ratio = np.sqrt(sum(delta[l] ** 2 * r_45[l] ** 2 for l in delta))
->>> print(f"{ratio:.1e}")
-2.9e-03
->>> print(f"{ratio * 651:.1f}, {ratio * 1.54:.4f}")
-1.9, 0.0044
-
-```
-
-For the full foreground (aligned SNR 651 in 30 days) this is an SNR of about 2, well 
-below the SNR of 17 that the finite number of loud sources produces; after 
-subtraction (aligned SNR 1.5) it is $4\times10^{-3}$. 
-The notebook draws one sky from this spectrum, adds the kinematic dipole, and 
-simulates the Gaussian background in 144 sidereal-phase bins over 30 days:
-
-```{figure} ../figures/et2l_clustered_background.png
-30-day spectra of a Gaussian background whose sky follows one realisation of the 
-galaxy-clustering spectrum ($l \le 8$, plus the kinematic dipole), for the mean 
-spectrum of the full BBH foreground (grey) and the correlated part of the residual 
-after subtraction (blue): drawn spectra (solid), time-averaged anisotropic part 
-(dashed) and amplitude of the sidereal modulation (dotted), with the ET 15-km 
-$\pm\sigma$. Top: Sardinia PSD; middle and bottom: CPSD of the aligned and 45° 
-pairs. In the 45° pair, the sidereal band SNR is 1.6 (full) and 0.004 (after 
-subtraction) in 30 days.
-```
-
-The clustering changes the spectra by about 1%. Larger predicted fluctuations, such as 
-the roughly 30% at 100 Hz of Cusin et al. (2018, Phys. Rev. Lett. 120, 231101), would 
-raise these SNRs in proportion, but would still leave the 45° pair far from detecting 
-the residual background.
-
-### Clustered hosts of the individual signals
-
-The Gaussian treatment smooths the population into a continuous background, but the 
-signals that matter most, the nearby, loud ones, sit in host galaxies, and nearby 
-structure is far more anisotropic than the distant universe. The notebook can therefore 
+The population above has isotropic sky positions. The signals that matter most, the 
+nearby, loud ones, sit in host galaxies, and nearby structure is far more anisotropic 
+than the distant universe. The notebook can therefore 
 place every signal in a host drawn from a simulated universe 
 (`SKY_MODEL = "universe"`). It uses a lognormal galaxy field with the Eisenstein & Hu 
 (1998) no-wiggle spectrum, a Planck 2018 cosmology and a constant galaxy bias of 1.5, in 
 two nested boxes, so that nearby structure is resolved at 9 Mpc. Each signal keeps its 
 distance, masses and orientation; only its sky position changes.
+
+```{figure} ../figures/et2l_clustered_background.png
+Energy density in 30 days for the 8317 signals placed in host galaxies of one simulated 
+universe (solid) and for the same signals with isotropic sky positions (dashed): BBH 
+foreground (grey) and residual after subtracting all signals with network SNR above 8 
+(blue), with the ET 15-km uncertainty $\pm\sigma$ (green). Top: Sardinia PSD; middle 
+and bottom: CPSD of the aligned and 45° pairs, on a symmetric logarithmic scale. The 
+foreground changes where a few loud signals dominate; the residual barely changes.
+```
 
 ```{figure} ../figures/et2l_simulated_universe.png
 (a) Anisotropy of the host density on spheres at five comoving distances (mean of 
