@@ -9,14 +9,10 @@ import GWFish.modules.constants as cst
 import GWFish.modules.ephemeris as ephem
 from astropy.coordinates import EarthLocation
 import warnings
-from GWFish.modules.waveforms import t_of_f_PN
 from astropy.utils.exceptions import AstropyWarning
 
 DEFAULT_CONFIG = Path(__file__).parent.parent / 'detectors.yaml'
 PSD_PATH = Path(__file__).parent.parent / 'detector_psd'
-
-# used when redefining the time and frequency vectors
-N_FREQUENCY_POINTS = 1000
 
 class DetectorComponent:
 
@@ -146,17 +142,26 @@ class Detector:
         fmax = eval(str(detector_def['fmax']))
         spacing = str(detector_def['spacing'])
 
-       
-        
+        # the settings of the frequency grid, also used for the grids of individual signals
+        self.fmin = float(fmin)
+        self.fmax = float(fmax)
+        self.spacing = spacing
+        self.df = None
+        self.npoints = None
 
         if spacing == 'linear':
             df = eval(str(detector_def['df']))
+            self.df = float(df)
             self.frequencyvector = np.linspace(fmin, fmax, int((fmax - fmin) / df) + 1)
         elif spacing == 'geometric':
             npoints = eval(str(detector_def['npoints']))
+            self.npoints = int(npoints)
             self.frequencyvector = np.geomspace(fmin, fmax, num=int(npoints))
 
         self.frequencyvector = self.frequencyvector[:, np.newaxis]
+
+        # observation time of space detectors; None for Earth-based detectors
+        self.mission_lifetime = None
 
         if detector_def['detector_class'] == 'lunararray':
             self.location = 'moon'
@@ -191,7 +196,7 @@ class Network:
     ```
     >>> network = Network(['ET_Sardinia', 'CE20'])
     >>> print(network.name)
-    ET_CE20
+    ET_Sardinia_CE20
     
     ```
     
@@ -303,114 +308,77 @@ def AET(polarizations, eij, theta, ra, psi, L, ff):
     return np.hstack((A[:, np.newaxis], E[:, np.newaxis], T[:, np.newaxis]))
 
 
-def projection(parameters, detector, polarizations, timevector, redefine_tf_vectors=False, long_wavelength_approx = True):
+def projection(parameters, detector, polarizations, timevector, frequencyvector=None,
+               long_wavelength_approx=True, redefine_tf_vectors=None, observation_start=None,
+               time_window=True):
+    """Signal of a frequency-domain waveform in the components of a detector.
 
+    :param parameters: the signal's parameters
+    :param detector: a `Detector`
+    :param polarizations: plus and cross polarizations, shape (number of frequencies, 2)
+    :param timevector: time of each frequency, t(f), as GPS time
+    :param frequencyvector: the frequencies of the polarizations; defaults to the detector's
+    :param long_wavelength_approx: Earth detectors only; False includes the arms' transfer functions
+    :param observation_start: start of the observation (GPS) for space detectors;
+        default: `geocent_time - mission_lifetime`
+    :param time_window: whether to set the signal to zero outside the observation; False for
+        frequencies that were chosen within it (such as the grids of
+        `GWFish.modules.signals.detector_signal`), so that the derivatives of the signal
+        do not see the window's edge move
+    :return: array of shape (number of frequencies, number of detector components)
+
+    The signal is zero at frequencies above the parameter `max_frequency_cutoff`, if given,
+    and, for space detectors, outside the observation: from `observation_start` (default
+    `geocent_time - mission_lifetime`) for the mission's lifetime.
+    `GWFish.modules.signals.detector_signal` gives the signal on a frequency grid made for it,
+    which starts at the frequency the signal has at the start of the observation.
+    """
+    if frequencyvector is None:
+        frequencyvector = detector.frequencyvector
+    frequencyvector = np.reshape(frequencyvector, (-1, 1))
+    times = np.reshape(timevector, -1)
+
+    if redefine_tf_vectors is not None:
+        warnings.warn(
+            "redefine_tf_vectors is deprecated and has no effect: use "
+            "GWFish.modules.signals.detector_signal, which gives each signal its own frequency grid.",
+            DeprecationWarning, stacklevel=2)
+
+    in_band = np.ones(len(times), dtype=bool)
     f_max = parameters.get('max_frequency_cutoff', None)
-    detector_lifetime = getattr(detector, 'mission_lifetime', None)
+    if f_max is not None and np.isfinite(f_max):
+        in_band &= frequencyvector[:, 0] <= f_max
+    if time_window and detector.mission_lifetime is not None:
+        if observation_start is None:
+            observation_start = parameters['geocent_time'] - detector.mission_lifetime
+        # (with a small tolerance for a grid that starts or ends exactly at the observation's edges)
+        tolerance = 1e-9 * detector.mission_lifetime
+        in_band &= (times >= observation_start - tolerance) \
+            & (times <= observation_start + detector.mission_lifetime + tolerance)
 
-    in_band_slice, new_timevector = in_band_window(
-        np.squeeze(timevector), 
-        np.squeeze(detector.frequencyvector), 
-        detector_lifetime, 
-        f_max, 
-        redefine_timevector=redefine_tf_vectors
-    )
-    
-    if redefine_tf_vectors:
-        new_fmin = detector.frequencyvector[in_band_slice.start - 1, 0]
-        new_fmax = detector.frequencyvector[in_band_slice.stop + 1, 0]
-        new_frequencyvector = np.geomspace(new_fmin, new_fmax, num=N_FREQUENCY_POINTS)[:, None]
-        temp_timevector = t_of_f_PN(parameters, new_frequencyvector)
-        in_band_slice, new_timevector = in_band_window(
-            np.squeeze(temp_timevector), 
-            np.squeeze(new_frequencyvector), 
-            detector_lifetime, 
-            f_max,
-            redefine_timevector=True,
-            final_time=parameters['geocent_time']
-        )
-    
-    proj = np.zeros_like(new_timevector)
-    if is_null_slice(in_band_slice):
-        return proj
-    
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', AstropyWarning)
-        if detector.location == 'earth':
-            proj = projection_earth(parameters, detector, polarizations, new_timevector, in_band_slice, long_wavelength_approx = long_wavelength_approx)
-        elif detector.location == 'moon':
-            proj = projection_moon(parameters, detector, polarizations, new_timevector, in_band_slice)
-        elif detector.location == 'solarorbit':
-            proj = projection_solarorbit(parameters, detector, polarizations, new_timevector, in_band_slice)
-        else:
-            print('Unknown detector location')
-            exit(0)
+    proj = np.zeros((len(times), len(detector.components)), dtype=complex)
+    if np.any(in_band):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', AstropyWarning)
+            if detector.location == 'earth':
+                proj = projection_earth(parameters, detector, polarizations, timevector, in_band,
+                                        long_wavelength_approx=long_wavelength_approx,
+                                        frequencyvector=frequencyvector)
+            elif detector.location == 'moon':
+                proj = projection_moon(parameters, detector, polarizations, timevector, in_band,
+                                       frequencyvector=frequencyvector)
+            elif detector.location == 'solarorbit':
+                proj = projection_solarorbit(parameters, detector, polarizations, timevector, in_band,
+                                             frequencyvector=frequencyvector)
+            else:
+                raise ValueError(f'Unknown detector location {detector.location}')
 
     if redefine_tf_vectors:
-        return proj, new_timevector, new_frequencyvector
+        return proj, times, frequencyvector
     return proj
 
 
-def in_band_window(
-    timevector, 
-    frequencyvector, 
-    detector_lifetime, 
-    max_frequency_cutoff,
-    redefine_timevector=False,
-    final_time=None
-    ):
-    """Truncate the evolution of the source to the detector lifetime.
-    
-    If there is no maximum frequency cutoff, then 
-    this just amounts to going back in time
-    from the highest frequency available.
-    
-    If there is a maximum frequency cutoff, then 
-    we should:
-    - shift the timevector so that the cutoff is placed at the given gps time
-    - truncate the projection so that the temporal duration of the nonzero section
-        corresponds to the detector lifetime 
-    """
-    
-    if final_time is None:
-        final_time = timevector[-1]
-    
-    if max_frequency_cutoff is None:
-        i_final = len(timevector)
-        fmax_time = final_time
-        new_timevector = timevector
-    else:
-        if max_frequency_cutoff <= frequencyvector[0]:
-            warnings.warn("The max_frequency given is lower than the lowest frequency for the detector."
-                          "Returning a zero projection.")
-            return slice(0, 0), timevector
-        elif max_frequency_cutoff >= frequencyvector[-1]:
-            i_final = -1
-        else:
-            i_final = np.searchsorted(frequencyvector, max_frequency_cutoff)
-
-        fmax_time = timevector[i_final]
-
-    if redefine_timevector:
-        # potentially dangerous loss of precision here...
-        # shift the timevector so that the cutoff is placed at the given gps time
-        new_timevector = timevector + final_time - fmax_time
-    else:
-        new_timevector = timevector
-
-    if detector_lifetime is None:
-        i_initial = 0
-    elif final_time - detector_lifetime < new_timevector[0]:
-        i_initial = 0
-    else:
-        if redefine_timevector:
-            i_initial = np.searchsorted(new_timevector, final_time - detector_lifetime)
-        else:
-            i_initial = np.searchsorted(new_timevector, fmax_time - detector_lifetime)
-
-    return slice(i_initial, i_final), new_timevector
-
-def projection_solarorbit(parameters, detector, polarizations, timevector, in_band_slice=slice(None)):
+def projection_solarorbit(parameters, detector, polarizations, timevector, in_band_slice=slice(None), frequencyvector=None):
     """
     TDI channels A, E, T of a triangular constellation in orbit around the Sun.
 
@@ -419,11 +387,13 @@ def projection_solarorbit(parameters, detector, polarizations, timevector, in_ba
     to the barycentric position of the constellation centre; the delays between the
     spacecraft and the centre are part of the single-link responses (yGW).
     """
-    ff = detector.frequencyvector[in_band_slice]
+    if frequencyvector is None:
+        frequencyvector = detector.frequencyvector
+    ff = np.reshape(frequencyvector, (-1, 1))[in_band_slice]
     components = detector.components
 
     proj = np.zeros(
-        shape=(len(timevector), len(components)),
+        shape=(np.size(timevector), len(components)),
         dtype=complex
     )
 
@@ -459,7 +429,7 @@ def Michelson_transfer_function(x, x_c, proj_arm):
     return 0.5 * (term1 + term2)
 
 
-def projection_earth(parameters, detector, polarizations, timevector, in_band_slice=slice(None), long_wavelength_approx = True):
+def projection_earth(parameters, detector, polarizations, timevector, in_band_slice=slice(None), long_wavelength_approx = True, frequencyvector=None):
     """
     See Nishizawa et al. (2009) arXiv:0903.0528 for definitions of the polarisation tensors.
     [u, v, w] represent the Earth-frame
@@ -471,7 +441,9 @@ def projection_earth(parameters, detector, polarizations, timevector, in_band_sl
     # timevector = parameters['geocent_time'] * np.ones_like(timevector)  # switch off Earth's rotation
 
     nf = len(polarizations[:, 0])
-    ff = detector.frequencyvector[in_band_slice, :]
+    if frequencyvector is None:
+        frequencyvector = detector.frequencyvector
+    ff = np.reshape(frequencyvector, (-1, 1))[in_band_slice, :]
 
     components = detector.components
     proj = np.zeros((nf, len(components)), dtype=complex)
@@ -580,7 +552,7 @@ def projection_earth(parameters, detector, polarizations, timevector, in_band_sl
     return proj
 
 
-def projection_moon(parameters, detector, polarizations, timevector, in_band_slice=slice(None)):
+def projection_moon(parameters, detector, polarizations, timevector, in_band_slice=slice(None), frequencyvector=None):
     """
     Response of a lunar seismometer array: each component measures the strain
     h_ij e1_i e2_j, with e1 the local vertical and e2 the horizontal direction of the
@@ -598,7 +570,9 @@ def projection_moon(parameters, detector, polarizations, timevector, in_band_sli
     proj = np.zeros((nt, len(components)), dtype=complex)
 
     times = np.reshape(timevector, -1)[in_band_slice]
-    frequencies = np.reshape(detector.frequencyvector, -1)[in_band_slice]
+    if frequencyvector is None:
+        frequencyvector = detector.frequencyvector
+    frequencies = np.reshape(frequencyvector, -1)[in_band_slice]
 
     ra = parameters['ra']
     dec = parameters['dec']
@@ -702,10 +676,13 @@ def SNR(detector, signals, use_duty_cycle: bool = False, frequencyvector = None)
         signals = signals[:, np.newaxis]
 
     if frequencyvector is None:
-        frequencyvector = detector.frequencyvector[:, 0]
+        frequencyvector = detector.frequencyvector
+    frequencyvector = np.reshape(frequencyvector, -1)
     components = detector.components
 
     SNRs = np.zeros(len(components))
+    if len(frequencyvector) < 2:
+        return SNRs
     for k, component in enumerate(components):
         integrand = np.abs(signals[:, k]) ** 2 / component.Sn(frequencyvector)
         SNRs[k] = np.sqrt(4 * trapezoid(integrand, frequencyvector, axis=0))

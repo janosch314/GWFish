@@ -18,7 +18,7 @@ Example
 ... }
 >>> likelihood = ZeroNoiseLikelihood(Network(['ET_Sardinia']), injection, waveform_model='IMRPhenomD')
 >>> print(f'{likelihood.network_snr():.0f}')
-145
+103
 >>> abs(likelihood.log_likelihood(injection)) < 1e-6
 True
 >>> likelihood.log_likelihood({'luminosity_distance': 420.}) < 0
@@ -32,19 +32,18 @@ import numpy as np
 from . import auxiliary as aux
 from . import detection as det
 from . import waveforms as wf
+from . import signals as sig
 
 
 def detector_signal(parameters, detector, waveform_model=wf.DEFAULT_WAVEFORM_MODEL,
-                    waveform_class=wf.LALFD_Waveform, f_ref=wf.DEFAULT_F_REF):
+                    waveform_class=wf.LALFD_Waveform, f_ref=wf.DEFAULT_F_REF, grid=None):
     """Signal projected onto one detector, as in ``compute_detector_fisher``.
 
     :param parameters: dictionary of signal parameters
+    :param grid: frequency grid (`GWFish.modules.signals.SignalGrid`); default: the signal's own
     :return: array of shape (number of frequencies, number of detector components)
     """
-    data_params = {'frequencyvector': detector.frequencyvector, 'f_ref': f_ref}
-    waveform = waveform_class(waveform_model, parameters, data_params)
-    polarizations = waveform()
-    return det.projection(parameters, detector, polarizations, waveform.t_of_f)
+    return sig.detector_signal(parameters, detector, waveform_model, waveform_class, f_ref, grid=grid)[0]
 
 
 class ZeroNoiseLikelihood:
@@ -65,10 +64,13 @@ class ZeroNoiseLikelihood:
         self.waveform_model = waveform_model
         self.waveform_class = waveform_class
         self.f_ref = f_ref
-        self.data = [self._signal(detector, self.injection_parameters) for detector in network.detectors]
+        # data and templates on the frequency grids of the injection
+        self.grids = [sig.signal_grid(self.injection_parameters, detector) for detector in network.detectors]
+        self.data = [self._signal(detector, grid, self.injection_parameters)
+                     for detector, grid in zip(network.detectors, self.grids)]
 
-    def _signal(self, detector, parameters):
-        return detector_signal(parameters, detector, self.waveform_model, self.waveform_class, self.f_ref)
+    def _signal(self, detector, grid, parameters):
+        return detector_signal(parameters, detector, self.waveform_model, self.waveform_class, self.f_ref, grid=grid)
 
     def full_parameters(self, parameters):
         """The injection parameters, updated with the given ones."""
@@ -80,16 +82,16 @@ class ZeroNoiseLikelihood:
         """Log-likelihood, up to a constant; zero at the injection. Returns a Python float."""
         full = self.full_parameters(parameters)
         total = 0.
-        for detector, data in zip(self.network.detectors, self.data):
-            residual = data - self._signal(detector, full)
-            total += np.sum(aux.scalar_product(residual, residual, detector))
+        for detector, grid, data in zip(self.network.detectors, self.grids, self.data):
+            residual = data - self._signal(detector, grid, full)
+            total += np.sum(aux.scalar_product(residual, residual, detector, grid.frequencyvector))
         return float(-0.5 * total)
 
     def network_snr(self):
         """Optimal network SNR of the injection."""
         return float(np.sqrt(sum(
-            np.sum(aux.scalar_product(data, data, detector))
-            for detector, data in zip(self.network.detectors, self.data)
+            np.sum(aux.scalar_product(data, data, detector, grid.frequencyvector))
+            for detector, grid, data in zip(self.network.detectors, self.grids, self.data)
         )))
 
 

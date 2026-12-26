@@ -83,7 +83,8 @@ def add_new_detector(detector_name, dictionary, config=DEFAULT_CONFIG):
         yaml.dump(new_detector, f, indent=8)
 
 
-def get_fd_signal(parameters, detector_name, waveform_model, f_ref=gw.waveforms.DEFAULT_F_REF):
+def get_fd_signal(parameters, detector_name, waveform_model, f_ref=gw.waveforms.DEFAULT_F_REF,
+                  return_frequencies=False):
     """
     Get the frequency domain signal projected onto the detector from a waveform model 
     and a set of parameters
@@ -91,33 +92,38 @@ def get_fd_signal(parameters, detector_name, waveform_model, f_ref=gw.waveforms.
     Parameters
     ----------
     parameters : pandas.DataFrame
-        DataFrame containing the parameters of the event
-    network : gw.DetectorNetwork
+        DataFrame containing the parameters of the event (the first row is used)
+    detector_name : str
 
     waveform_model : str
+
+    return_frequencies : bool
+        also return the frequencies of the signal
 
     Returns
     -------
     numpy.ndarray
-        Signal projected onto the detector
+        Signal projected onto the detector, on the signal's own frequency grid
+        (see GWFish.modules.signals): the detector's grid for signals that are not cut by a
+        mission lifetime
+    numpy.ndarray or None
+        Time of each frequency, t(f); None for signals with an f0 parameter
+    numpy.ndarray
+        The frequencies, if return_frequencies
     """
-
-    # The waveform model can be accessed through the waveform_class attribute,
-    # which requires the waveform_model and the data_params and the parameters of the event
     detector = gw.detection.Detector(detector_name)
-    waveform_class = gw.waveforms.LALFD_Waveform
-    data_params = {
-            'frequencyvector': detector.frequencyvector,
-            'f_ref': f_ref
-        }
-    waveform_obj = waveform_class(waveform_model, parameters.iloc[0], data_params)
-    wave = waveform_obj()
-    t_of_f = waveform_obj.t_of_f
+    signal, grid = gw.signals.detector_signal(parameters.iloc[0], detector, waveform_model,
+                                              gw.waveforms.LALFD_Waveform, f_ref)
+    if grid.method == 'time_domain':
+        # a signal with f0 simulated in the time domain has no time-frequency map
+        t_of_f = None
+    elif grid.merger_time is not None:
+        t_of_f = gw.signals.stationary_phase_polarizations(parameters.iloc[0], grid.frequencyvector)[1]
+    else:
+        t_of_f = gw.waveforms.t_of_f_PN(parameters.iloc[0], grid.frequencyvector)
 
-    # The waveform is then projected onto the detector taking into account the Earth rotation 
-    # by passing at each frequency step the time of the waveform at the detector
-    signal = gw.detection.projection(parameters.iloc[0], detector, wave, t_of_f)
-
+    if return_frequencies:
+        return signal, t_of_f, grid.frequencyvector
     return signal, t_of_f
 
 
@@ -149,16 +155,10 @@ def get_snr(parameters, network, waveform_model, f_ref=gw.waveforms.DEFAULT_F_RE
     for i in range(nsignals):
         snr = {}
         for detector in network.detectors:
-            data_params = {
-                'frequencyvector': detector.frequencyvector,
-                'f_ref': f_ref
-            }
-            waveform_obj = waveform_class(waveform_model, parameters.iloc[i], data_params)
-            wave = waveform_obj()
-            t_of_f = waveform_obj.t_of_f
-            signal = gw.detection.projection(parameters.iloc[i], detector, wave, t_of_f)
-
-            snr[detector.name] = np.sqrt(np.sum(gw.detection.SNR(detector, signal)**2))
+            signal, grid = gw.signals.detector_signal(parameters.iloc[i], detector, waveform_model,
+                                                      waveform_class, f_ref)
+            snr[detector.name] = np.sqrt(np.sum(
+                gw.detection.SNR(detector, signal, frequencyvector=grid.frequencyvector)**2))
 
         snr['network'] = np.sqrt(np.sum([snr[detector.name]**2 for detector in network.detectors]))
         snrs['event_' + str(i)] = snr

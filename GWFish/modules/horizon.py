@@ -20,6 +20,7 @@ import astropy.units as u
 from scipy.optimize import brentq, minimize, dual_annealing
 
 from .detection import SNR, Detector, projection, Network
+from .signals import detector_signal
 from .waveforms import LALFD_Waveform, DEFAULT_WAVEFORM_MODEL, Waveform
 
 DEFAULT_RNG = np.random.default_rng(seed=1)
@@ -32,35 +33,24 @@ def compute_SNR(
     detector: Detector, 
     waveform_model: str = DEFAULT_WAVEFORM_MODEL,
     waveform_class: type(Waveform) = LALFD_Waveform,
-    redefine_tf_vectors: bool = False) -> float:
+    redefine_tf_vectors: bool = None) -> float:
     """Compute the SNR for a single signal, and a single detector.
     
     :param params: parameters for the signal
     :param detector: detector to use
     :param waveform_model: waveform model to use - refer to [choosing an approximant](../how-to/choosing_an_approximant.md)
     :param waveform_class: waveform class to use - refer to [choosing an approximant](../how-to/choosing_an_approximant.md)
-    :param redefine_tf_vectors: whether to redefine the time and frequency vectors 
+    :param redefine_tf_vectors: deprecated, has no effect: each signal has its own frequency grid
+        (see `GWFish.modules.signals`)
     
     :return: the SNR
     """
+    if redefine_tf_vectors is not None:
+        warnings.warn("redefine_tf_vectors is deprecated and has no effect: each signal has its own "
+                      "frequency grid (see GWFish.modules.signals).", DeprecationWarning, stacklevel=2)
 
-    data_params = {
-        'frequencyvector': detector.frequencyvector,
-        'f_ref': 50.
-    }
-    waveform_obj = waveform_class(waveform_model, params, data_params)
-    polarizations = waveform_obj()
-    timevector = waveform_obj.t_of_f
-    
-    args = (params, detector, polarizations, timevector)
-    
-    if redefine_tf_vectors:
-        signal, timevector, frequencyvector = projection(*args, redefine_tf_vectors=True)
-    else:
-        signal = projection(*args)
-        frequencyvector = detector.frequencyvector
-
-    component_SNRs = SNR(detector, signal, frequencyvector=np.squeeze(frequencyvector))
+    signal, grid = detector_signal(params, detector, waveform_model, waveform_class, f_ref=50.)
+    component_SNRs = SNR(detector, signal, frequencyvector=grid.frequencyvector)
     return np.sqrt(np.sum(component_SNRs**2))
 
 def compute_SNR_network(
@@ -68,7 +58,7 @@ def compute_SNR_network(
     network: Network, 
     waveform_model: str = DEFAULT_WAVEFORM_MODEL,
     waveform_class: type(Waveform) = LALFD_Waveform,
-    redefine_tf_vectors: bool = False
+    redefine_tf_vectors: bool = None
     ) -> float:
     
     square_snrs = [
@@ -86,7 +76,7 @@ def horizon(
     waveform_class: type(Waveform) = LALFD_Waveform,
     cosmology_model: cosmology.Cosmology = Planck18,
     source_frame_masses: bool = True,
-    redefine_tf_vectors: bool = False,
+    redefine_tf_vectors: bool = None,
     ):
     """
     Given the parameters for a GW signal and a detector, this function 
@@ -101,7 +91,7 @@ def horizon(
     :param waveform_model: waveform class to use - refer to [choosing an approximant](../how-to/choosing_an_approximant.md)
     :param cosmology_model: (astropy) cosmology model to use to relate the redshift to the luminosity distance
     :param source_frame_masses: whether to assume the given mass is in the source frame, therefore it needs to be redshifted in order to compute the detected one. Default is True. 
-    :param redefine_tf_vectors: whether to redefine the time and frequency vectors (useful when computing horizons for sources with very small frequency variation). Default is False.
+    :param redefine_tf_vectors: deprecated, has no effect (each signal has its own frequency grid).
     
     :return:
     
@@ -173,7 +163,7 @@ def find_optimal_location(
     detector: Union[Detector, Network], 
     waveform_model: str = DEFAULT_WAVEFORM_MODEL,
     waveform_class: type(Waveform) = LALFD_Waveform,
-    redefine_tf_vectors: bool = False,
+    redefine_tf_vectors: bool = None,
     **minimizer_kwargs,
     ):
     """Determine optimal source location for a given detector or 

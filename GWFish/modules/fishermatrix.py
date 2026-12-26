@@ -3,6 +3,9 @@ import GWFish.modules.waveforms as wf
 import GWFish.modules.detection as det
 import GWFish.modules.auxiliary as aux
 import GWFish.modules.fft as fft
+import GWFish.modules.signals as sig
+
+import warnings
 
 import copy
 import pandas as pd
@@ -12,6 +15,9 @@ from tqdm import tqdm
 
 import logging
 from pathlib import Path
+
+# change of the signal's phase (rad) by the steps of numerical derivatives of signals with f0
+PHASE_STEP = 1e-3
 
 def invertSVD(matrix):
     thresh = 1e-10
@@ -78,14 +84,26 @@ class Derivative:
 
     eps: 1e-5, this follows the simple "cube root of numerical precision" recommendation, which is 1e-16 for double
     """
-    def __init__(self, waveform, parameters, detector, eps=1e-5, eps_mass=1e-8, waveform_class=wf.Waveform, f_ref=wf.DEFAULT_F_REF):
+    def __init__(self, waveform, parameters, detector, eps=1e-5, eps_mass=1e-8, waveform_class=wf.Waveform,
+                 f_ref=wf.DEFAULT_F_REF, grid=None, long_wavelength_approx=True):
         self.waveform = waveform
         self.detector = detector
         self.eps = eps
         self.eps_mass = eps_mass
         self.waveform_class = waveform_class
-        self.data_params = {'frequencyvector': detector.frequencyvector, 'f_ref': f_ref}
-        self.waveform_object = waveform_class(waveform, parameters, self.data_params)
+        self.f_ref = f_ref
+        self.long_wavelength_approx = long_wavelength_approx
+
+        # all derivatives are evaluated on the grid of the signal at the central parameters
+        if grid is None:
+            grid = sig.signal_grid(parameters, detector)
+        self.grid = grid
+        self.frequencyvector = grid.frequencyvector[:, np.newaxis]
+        # signals with f0 (or treated as such) get numerical derivatives of `detector_signal`
+        self.numerical = sig.has_f0(parameters)
+
+        self.data_params = {'frequencyvector': self.frequencyvector, 'f_ref': f_ref}
+        self.waveform_object = None if self.numerical else waveform_class(waveform, parameters, self.data_params)
         self.waveform_at_parameters = None
         self.projection_at_parameters = None
 
@@ -95,6 +113,14 @@ class Derivative:
         self.pv_set2 = parameters.copy()
 
         self.tc = self.local_params['geocent_time']
+
+    def _projection(self, parameters, wave, t_of_f):
+        return det.projection(parameters, self.detector, wave, t_of_f, frequencyvector=self.frequencyvector,
+                              long_wavelength_approx=self.long_wavelength_approx, time_window=False)
+
+    def _signal(self, parameters):
+        return sig.detector_signal(parameters, self.detector, self.waveform, self.waveform_class, self.f_ref,
+                                   grid=self.grid, long_wavelength_approx=self.long_wavelength_approx)[0]
 
     @property
     def waveform_at_parameters(self):
@@ -116,14 +142,41 @@ class Derivative:
     @property
     def projection_at_parameters(self):
         if self._projection_at_parameters is None:
-            self._projection_at_parameters = det.projection(self.local_params, self.detector,
-                                                            self.waveform_at_parameters[0], # wave
-                                                            self.waveform_at_parameters[1]) # t(f)
+            if self.numerical:
+                self._projection_at_parameters = self._signal(self.local_params)
+            else:
+                self._projection_at_parameters = self._projection(self.local_params,
+                                                                  self.waveform_at_parameters[0],  # wave
+                                                                  self.waveform_at_parameters[1])  # t(f)
         return self._projection_at_parameters
 
     @projection_at_parameters.setter
     def projection_at_parameters(self, new_projection_data):
         self._projection_at_parameters = new_projection_data
+
+    def _step(self, target_parameter, pv):
+        """Step of the numerical derivative.
+
+        For signals with f0, steps of f0, fdot, geocent_time and the masses are chosen to change
+        the signal's phase by about PHASE_STEP over the observation.
+        """
+        masses = ['chirp_mass', 'chirp_mass_source', 'mass_1', 'mass_2', 'mass_1_source', 'mass_2_source']
+        if self.numerical:
+            grid = self.grid
+            f_max = np.max(grid.frequencyvector) if len(grid.frequencyvector) else 1.
+            T = grid.duration
+            if target_parameter == 'f0':
+                return PHASE_STEP / (2 * np.pi * T)
+            if target_parameter == 'fdot':
+                return PHASE_STEP / (np.pi * T ** 2)
+            if target_parameter == 'geocent_time':
+                return PHASE_STEP / (2 * np.pi * f_max)
+            if target_parameter in masses:
+                # the chirp mass sets fdot (~ Mc^(5/3)): phase ~ pi fdot T^2 = pi sweep T
+                return pv * min(self.eps_mass, PHASE_STEP / (5 / 3 * np.pi * grid.sweep * T + 1e-300))
+        if target_parameter in masses:
+            return self.eps_mass * pv
+        return np.maximum(self.eps, self.eps * pv)
 
     def with_respect_to(self, target_parameter):
         """
@@ -132,29 +185,23 @@ class Derivative:
         """
         if target_parameter == 'luminosity_distance':
             derivative = -1. / self.local_params[target_parameter] * self.projection_at_parameters
-        elif target_parameter == 'geocent_time':
-            derivative = -2j * np.pi * self.detector.frequencyvector * self.projection_at_parameters
+        elif target_parameter == 'geocent_time' and not self.numerical:
+            derivative = -2j * np.pi * self.frequencyvector * self.projection_at_parameters
         else:
             pv = self.local_params[target_parameter]
-
-            if target_parameter in ['chirp_mass', 'chirp_mass_source', 'mass_1', 'mass_2', 'mass_1_source', 'mass_2_source']:
-                dp = self.eps_mass * pv
-            else:
-                dp = np.maximum(self.eps, self.eps * pv)
+            dp = self._step(target_parameter, pv)
 
             self.pv_set1 = self.local_params.copy()
             self.pv_set2 = self.local_params.copy()
             self.pv_set1[target_parameter] = pv - dp / 2.
             self.pv_set2[target_parameter] = pv + dp / 2.
 
-            if target_parameter in ['ra', 'dec', 'psi']:  # these parameters do not influence the waveform
+            if self.numerical:
+                derivative = (self._signal(self.pv_set2) - self._signal(self.pv_set1)) / dp
+            elif target_parameter in ['ra', 'dec', 'psi']:  # these parameters do not influence the waveform
     
-                signal1 = det.projection(self.pv_set1, self.detector, 
-                                         self.waveform_at_parameters[0], 
-                                         self.waveform_at_parameters[1])
-                signal2 = det.projection(self.pv_set2, self.detector, 
-                                         self.waveform_at_parameters[0], 
-                                         self.waveform_at_parameters[1])
+                signal1 = self._projection(self.pv_set1, self.waveform_at_parameters[0], self.waveform_at_parameters[1])
+                signal2 = self._projection(self.pv_set2, self.waveform_at_parameters[0], self.waveform_at_parameters[1])
     
                 derivative = (signal2 - signal1) / dp
             else:
@@ -172,14 +219,14 @@ class Derivative:
 
                 self.pv_set1['geocent_time'] = self.tc
                 self.pv_set2['geocent_time'] = self.tc
-                signal1 = det.projection(self.pv_set1, self.detector, wave1, t_of_f1 + self.tc)
-                signal2 = det.projection(self.pv_set2, self.detector, wave2, t_of_f2 + self.tc)
-    
+                signal1 = self._projection(self.pv_set1, wave1, t_of_f1 + self.tc)
+                signal2 = self._projection(self.pv_set2, wave2, t_of_f2 + self.tc)
 
-                derivative = np.exp(-2j * np.pi * self.detector.frequencyvector \
+                derivative = np.exp(-2j * np.pi * self.frequencyvector \
                                     * self.tc) * (signal2 - signal1) / dp
-                                    
-        self.waveform_object.update_gw_params(self.local_params)
+
+        if self.waveform_object is not None:
+            self.waveform_object.update_gw_params(self.local_params)
 
         return derivative
 
@@ -187,24 +234,24 @@ class Derivative:
         return self.with_respect_to(target_parameter)
 
 class FisherMatrix:
-    def __init__(self, waveform, parameters, fisher_parameters, detector, eps=1e-5, eps_mass=1e-8, waveform_class=wf.Waveform, f_ref=wf.DEFAULT_F_REF):
+    def __init__(self, waveform, parameters, fisher_parameters, detector, eps=1e-5, eps_mass=1e-8,
+                 waveform_class=wf.Waveform, f_ref=wf.DEFAULT_F_REF, grid=None, long_wavelength_approx=True):
         self.fisher_parameters = fisher_parameters
         self.detector = detector
-        self.derivative = Derivative(waveform, parameters, detector, eps=eps, eps_mass=eps_mass, waveform_class=waveform_class, f_ref=f_ref)
+        self.derivative = Derivative(waveform, parameters, detector, eps=eps, eps_mass=eps_mass,
+                                     waveform_class=waveform_class, f_ref=f_ref, grid=grid,
+                                     long_wavelength_approx=long_wavelength_approx)
+        self.frequencyvector = self.derivative.frequencyvector
         self.nd = len(fisher_parameters)
         self.fm = None
 
     def update_fm(self):
         self._fm = np.zeros((self.nd, self.nd))
+        derivatives = [self.derivative(p) for p in self.fisher_parameters]
         for p1 in np.arange(self.nd):
-            deriv1_p = self.fisher_parameters[p1]
-            deriv1 = self.derivative(deriv1_p)
-            
-            self._fm[p1, p1] = np.sum(aux.scalar_product(deriv1, deriv1, self.detector), axis=0)
-            for p2 in np.arange(p1+1, self.nd):
-                deriv2_p = self.fisher_parameters[p2]
-                deriv2 = self.derivative(deriv2_p)
-                self._fm[p1, p2] = np.sum(aux.scalar_product(deriv1, deriv2, self.detector), axis=0)
+            for p2 in np.arange(p1, self.nd):
+                self._fm[p1, p2] = np.sum(aux.scalar_product(derivatives[p1], derivatives[p2], self.detector,
+                                                             self.frequencyvector), axis=0)
                 self._fm[p2, p1] = self._fm[p1, p2]
 
     @property
@@ -262,7 +309,7 @@ def compute_detector_fisher(
     waveform_model: str = wf.DEFAULT_WAVEFORM_MODEL,
     waveform_class: type(wf.Waveform) = wf.LALFD_Waveform,
     use_duty_cycle: bool = False,
-    redefine_tf_vectors: bool = False,
+    redefine_tf_vectors: Optional[bool] = None,
     long_wavelength: bool = True,
     eps: float = 1e-5,
     eps_mass: float = 1e-8,
@@ -289,7 +336,7 @@ def compute_detector_fisher(
     >>> print(fisher.shape)
     (9, 9)
     >>> print(f'{np.sqrt(detector_SNR_square):.0f}')
-    402
+    270
     
     ```
     
@@ -299,25 +346,17 @@ def compute_detector_fisher(
     :param waveform_model: The waveform model to use (see [choosing an approximant](../how-to/choosing_an_approximant.md));
     :param waveform_class: The waveform class to use (see [choosing an approximant](../how-to/choosing_an_approximant.md));
     :param use_duty_cycle: Whether to use the detector duty cycle (i.e. stochastically set the SNR to zero some of the time); defaults to `False`
-    :param redefine_tf_vectors: Whether to redefine the time-frequency vectors in order to correctly model signals with small frequency evolution. Defaults to `False`.
+    :param redefine_tf_vectors: deprecated, has no effect: each signal has its own frequency grid
+        (see `GWFish.modules.signals`)
     
     :return: The Fisher matrix, and the square of the detector SNR.
     """
-    data_params = {
-        'frequencyvector': detector.frequencyvector,
-        'f_ref': f_ref
-    }
-    waveform_obj = waveform_class(waveform_model, signal_parameter_values, data_params)
-    wave = waveform_obj()
-    t_of_f = waveform_obj.t_of_f
+    _warn_redefine_tf_vectors(redefine_tf_vectors)
 
-    if redefine_tf_vectors:
-        signal, timevector, frequencyvector = det.projection(signal_parameter_values, detector, wave, t_of_f, redefine_tf_vectors=True, long_wavelength_approx = long_wavelength)
-    else:
-        signal = det.projection(signal_parameter_values, detector, wave, t_of_f, long_wavelength_approx = long_wavelength)
-        frequencyvector = detector.frequencyvector[:, 0]
+    signal, grid = sig.detector_signal(signal_parameter_values, detector, waveform_model, waveform_class, f_ref,
+                                       long_wavelength_approx=long_wavelength)
 
-    component_SNRs = det.SNR(detector, signal, use_duty_cycle, frequencyvector=frequencyvector)
+    component_SNRs = det.SNR(detector, signal, use_duty_cycle, frequencyvector=grid.frequencyvector)
     detector_SNR_square = np.sum(component_SNRs ** 2)
 
     if fisher_parameters is None:
@@ -326,7 +365,16 @@ def compute_detector_fisher(
         else:
             fisher_parameters = signal_parameter_values.columns
 
-    return FisherMatrix(waveform_model, signal_parameter_values, fisher_parameters, detector, waveform_class=waveform_class, f_ref=f_ref, eps=eps, eps_mass=eps_mass).fm, detector_SNR_square
+    return FisherMatrix(waveform_model, signal_parameter_values, fisher_parameters, detector,
+                        waveform_class=waveform_class, f_ref=f_ref, eps=eps, eps_mass=eps_mass, grid=grid,
+                        long_wavelength_approx=long_wavelength).fm, detector_SNR_square
+
+
+def _warn_redefine_tf_vectors(redefine_tf_vectors):
+    if redefine_tf_vectors is not None:
+        warnings.warn(
+            "redefine_tf_vectors is deprecated and has no effect: each signal has its own frequency grid "
+            "(see GWFish.modules.signals).", DeprecationWarning, stacklevel=3)
 
 def compute_network_errors(
     network: det.Network,
@@ -336,7 +384,7 @@ def compute_network_errors(
     waveform_model: str = wf.DEFAULT_WAVEFORM_MODEL,
     waveform_class = wf.LALFD_Waveform,
     use_duty_cycle: bool = False,
-    redefine_tf_vectors: bool = False,
+    redefine_tf_vectors: Optional[bool] = None,
     save_matrices: bool = False,
     save_matrices_path: Union[Path, str] = Path('.'),
     matrix_naming_postfix: str = '',
@@ -356,7 +404,7 @@ def compute_network_errors(
     :param fisher_parameters: list of parameters to use for the Fisher matrix analysis - if `None` (default), all waveform parameters are used
     :param waveform_model: waveform model to use - refer to [choosing an approximant](../how-to/choosing_an_approximant.md)
     :param waveform_model: waveform class to use - refer to [choosing an approximant](../how-to/choosing_an_approximant.md)
-    :param redefine_tf_vectors: Whether to redefine the time-frequency vectors in order to correctly model signals with small frequency evolution. Defaults to `False`.
+    :param redefine_tf_vectors: deprecated, has no effect: each signal has its own frequency grid (see `GWFish.modules.signals`)
     :param use_duty_cycle: Whether to use the detector duty cycle (i.e. stochastically set the SNR to zero some of the time); defaults to `False`
     :param save_matrices: Whether to save the Fisher matrices and their inverses to disk; defaults to `False`
     :param save_matrices_path: Path (expressed with Pathlib or through a string) where  to save the Fisher matrices and their inverses to disk; defaults to `Path('.')` (the current folder)
@@ -369,8 +417,12 @@ def compute_network_errors(
     - `sky_localization`: array with shape `(n_signals,)` or `None` - One-sigma sky localization area in steradians, returned if the signals have both right ascension and declination, or `None` otherwise.
     """
 
+    _warn_redefine_tf_vectors(redefine_tf_vectors)
+
     if fisher_parameters is None:
         fisher_parameters = list(parameter_values.keys())
+    else:
+        fisher_parameters = list(fisher_parameters)
         
     if 'max_frequency_cutoff' in fisher_parameters:
         fisher_parameters.remove('max_frequency_cutoff')

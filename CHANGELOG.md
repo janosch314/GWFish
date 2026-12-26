@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Doctests and tutorials updated for ET as `ET_Sardinia`, a single 15 km L (they still expected the
+    triangle's numbers and the name `ET`); the posterior-sampling tutorial uses the 2L network
+    (`ET_Sardinia` + `ET_Saxony`), and its two Bilby runs were redone
+- **Frequency grids of individual signals, and signals with `f0`** (new module `GWFish.modules.signals`)
+    - `detector_signal(parameters, detector, ...)` gives a signal and its own frequency grid; SNR,
+        Fisher matrices (`scalar_product`, `Derivative`), horizons, `utilities.get_snr`/`get_fd_signal` and the
+        likelihood all use it. Before, the Fisher matrix always used the detector's grid
+    - Merging signals: for space detectors the grid starts at the signal's frequency at
+        `geocent_time - mission_lifetime`, exactly, and ends at `fmax` or `max_frequency_cutoff`.
+        `max_frequency_cutoff` no longer moves the merger time. Earth-detector results are unchanged
+    - Signals with `f0` (double white dwarfs): `f0` is the GW frequency at `geocent_time`, the start of an
+        observation of the mission's lifetime; leading-order GR evolution from the chirp mass, or a linear
+        one with `fdot`. Simulated in the time domain and projected sample by sample, so the modulations by
+        the Moon's rotation and the orbits around the Sun are resolved; uniform grid with spacing
+        1 / mission_lifetime. Fast chirpers (and signals that merge) use the stationary-phase form of the
+        same model. Detectors without `mission_lifetime` raise an error for `f0` signals
+    - `redefine_tf_vectors` is deprecated and has no effect; `in_band_window` and `N_FREQUENCY_POINTS` are removed
+    - `projection` takes the frequencies (`frequencyvector`) and the observation's start; `Detector` keeps its
+        grid settings (`fmin`, `fmax`, `spacing`, `df`, `npoints`) and has `mission_lifetime = None` on Earth
+    - Fisher derivatives of `f0` signals: steps of `f0`, `fdot`, `geocent_time` and the masses change the phase
+        by 1e-3 rad over the observation; each derivative is computed once per matrix (was once per entry)
+    - Docs: [signal duration and frequency grids](docs/source/explanation/temporal_truncation.md), new
+        parameters `f0` and `fdot`
+
 - **Renamed detector:** `ET` is now `ET_Sardinia` (the L in Sardinia, next to `ET_Saxony`); use
     `Detector('ET_Sardinia')` and `Network(['ET_Sardinia', ...])`. Output files are named after it,
     e.g. `Errors_ET_Sardinia_<population>_SNR<x>.txt`. Tests, tutorials, notebooks and docs are updated
