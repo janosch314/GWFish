@@ -1,0 +1,32 @@
+{
+  "description": "Reference values for fisher_output_ET2L_TaylorF2_nosky; regenerate with pytest --update-reference",
+  "generated_at_commit": "bcfed29",
+  "generated_on": "2026-12-26",
+  "package_versions": {
+    "numpy": "2.3.5",
+    "scipy": "1.18.1",
+    "astropy": "8.0.3",
+    "lalsuite": "8.0.2"
+  },
+  "values": {
+    "network_SNR": 1048.1116590711638,
+    "mass_1_source": 1.4,
+    "mass_2_source": 1.4,
+    "redshift": 0.01,
+    "luminosity_distance": 40.0,
+    "theta_jn": 2.6179938779914944,
+    "ra": 3.45,
+    "dec": -0.41,
+    "psi": 1.6,
+    "phase": 0.0,
+    "geocent_time": 1187008882.0,
+    "err_mass_1_source": 2.1684189506769818e-08,
+    "err_mass_2_source": 2.168418950830882e-08,
+    "err_luminosity_distance": 0.6759790871534654,
+    "err_theta_jn": 0.030973085797090946,
+    "err_ra": 0.0013899256356128132,
+    "err_psi": 0.05865151110136975,
+    "err_phase": 0.11701943365237136,
+    "err_geocent_time": 9.0564424992046e-06
+  }
+}

@@ -1,7 +1,7 @@
 ET:
         lat:              (40 + 31. / 60 ) * np.pi / 180.
         lon:              (9 + 25. / 60) * np.pi / 180.
-        opening_angle:    np.pi / 3.
+        opening_angle:    np.pi / 2.
         azimuth:          70.5674 * np.pi / 180.
         psd_data:         ET_psd.txt
         duty_factor:      0.85
@@ -13,6 +13,24 @@ ET:
         df:               1./16.
         npoints:          1000   
         arm_length:       15000           
+ET_Saxony:
+        # second L of a 2L network: vertex L1 of the Saxony (Lausitz) candidate site, with the x-arm
+        # at geodetic azimuth 325 deg and the y-arm at 235 deg (arXiv:2608.07633, Table 2);
+        # azimuth below is measured from east towards north, as for all detectors here
+        lat:              51.346692 * np.pi / 180.
+        lon:              14.297119 * np.pi / 180.
+        opening_angle:    np.pi / 2.
+        azimuth:          125. * np.pi / 180.
+        psd_data:         ET_psd.txt
+        duty_factor:      0.85
+        detector_class:   earthL
+        plotrange:        3, 1000, 1e-25, 1e-20
+        fmin:             2.
+        fmax:             2048.
+        spacing:          geometric
+        df:               1./16.
+        npoints:          1000
+        arm_length:       15000
 VOY:
         lat:              46.5 * np.pi / 180.
         lon:              -119.4 * np.pi / 180.

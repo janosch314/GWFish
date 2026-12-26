@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- ET in the 2L configuration
+    - `ET` is an L-shaped detector with 15 km arms in Sardinia; fix its `opening_angle` to 90 deg
+        (it was still the triangle's 60 deg, which lowered the response by sin 60 deg and changed the antenna pattern)
+    - Add `ET_Saxony`, the second L of a 2L network, at vertex L1 of the Saxony (Lausitz) candidate site
+        with the arm orientation of arXiv:2608.07633; `Network(['ET', 'ET_Saxony'])` is the 2L network
+    - The Fisher-output tests use the 2L network (new reference values in `tests/reference_data/`)
+
 - Accurate orbit for `satellitesolarorbit` detectors (LISA)
     - The spacecraft positions are computed in ICRS, like the source positions (`ra`, `dec`, `psi`);
         before, the constellation orbited in the celestial equator instead of the ecliptic (23.4 deg off)
