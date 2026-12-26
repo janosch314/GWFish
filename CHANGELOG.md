@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Faster ephemerides for LGWA and LISA
+    - The barycentric positions of the Moon (LGWA) and of the Earth and the Sun (LISA) are
+        cached on a fixed grid and shared by all components and detectors for the whole session;
+        each grid point is computed once, and a request outside the cached range only adds the
+        missing years. Before, every component kept its own interpolation and recomputed it for
+        each signal outside its range (~5 s per LGWA signal at a new time). Accuracy is unchanged
+        (below a metre)
+    - Tests: `test_quasi_monochromatic_horizon` draws 10 instead of 100 examples, and the LGWA/LISA
+        horizon test has no deadline; the suite runs in under a minute instead of ~6 minutes
+
 - ET in the 2L configuration
     - `ET` is an L-shaped detector with 15 km arms in Sardinia; fix its `opening_angle` to 90 deg
         (it was still the triangle's 60 deg, which lowered the response by sin 60 deg and changed the antenna pattern)

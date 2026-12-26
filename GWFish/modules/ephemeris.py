@@ -121,14 +121,83 @@ class EphemerisInterpolate:
             z * kz_icrs
         ) * 2 * np.pi / cst.c * frequencyvector
 
-class MoonEphemeris(EphemerisInterpolate):
+class _SharedGridEphemeris(EphemerisInterpolate):
+    """Barycentric position of a Solar System body, cubic interpolation on a fixed grid.
+
+    The grid points are the multiples of `time_step_seconds` (GPS times), and the
+    computed positions are shared by all instances for the same body and step, for the
+    whole Python session: all components and detectors that need the body use one cache,
+    and each grid point is computed once. A request outside the cached range extends it
+    by whole years (at least `min_margin_seconds` beyond the requested times), computing
+    only the new grid points.
+    """
+
+    interp_kind = 3
+    # extend the cache in blocks of about a year
+    block_seconds = 3.156e7
+    _caches = {}
+
+    @classmethod
+    def clear_cache(cls):
+        """Forget all cached positions (of all bodies)."""
+        _SharedGridEphemeris._caches.clear()
+
+    def _cache_key(self):
+        return (type(self).__name__, getattr(self, 'body', None), self.time_step_seconds)
+
+    def _compute(self, k_start, k_stop):
+        """Positions at the grid points k_start, ..., k_stop - 1, as an (n, 3) array."""
+        times = np.arange(k_start, k_stop) * self.time_step_seconds
+        return np.stack(self.compute_xyz_cordinates(times), axis=-1)
+
+    def _ensure(self, t_min, t_max):
+        step = self.time_step_seconds
+        cache = self._caches.get(self._cache_key())
+        # cubic interpolation needs a few grid points beyond the requested times
+        need_lo = int(np.floor(max(t_min, self.earliest_possible_time) / step)) - 3
+        need_hi = int(np.ceil(t_max / step)) + 4
+        if cache is not None and cache['k0'] <= need_lo and need_hi <= cache['k1']:
+            return cache
+
+        block = max(int(np.ceil(self.block_seconds / step)), 1)
+        margin = int(np.ceil(self.min_margin_seconds / step))
+        lo = int(np.floor((need_lo - margin) / block)) * block
+        hi = int(np.ceil((need_hi + margin) / block)) * block
+        lo = max(lo, int(np.floor(self.earliest_possible_time / step)))
+
+        logging.info('Computing interpolating object')
+        if cache is None:
+            k0, k1, xyz = lo, hi, self._compute(lo, hi)
+        else:
+            k0, k1, xyz = min(lo, cache['k0']), max(hi, cache['k1']), cache['xyz']
+            parts = []
+            if k0 < cache['k0']:
+                parts.append(self._compute(k0, cache['k0']))
+            parts.append(xyz)
+            if k1 > cache['k1']:
+                parts.append(self._compute(cache['k1'], k1))
+            xyz = np.concatenate(parts)
+        cache = {
+            'k0': k0, 'k1': k1, 'xyz': xyz,
+            'spline': CubicSpline(np.arange(k0, k1) * step, xyz, axis=0),
+        }
+        self._caches[self._cache_key()] = cache
+        logging.info('Finished computing interpolating object')
+        return cache
+
+    def get_coordinates(self, times):
+        times = np.atleast_1d(times)
+        cache = self._ensure(times.min(), times.max())
+        xyz = cache['spline'](times)
+        return xyz[..., 0], xyz[..., 1], xyz[..., 2]
+
+
+class MoonEphemeris(_SharedGridEphemeris):
     """Barycentric position of the Moon's centre.
 
     Cubic interpolation on a 1-hour grid: the error is below a metre, while
     linear interpolation on a 12-hour grid was off by up to ~2000 km (6 ms).
     """
-
-    interp_kind = 3
 
     @property
     def time_step_seconds(self):
@@ -217,7 +286,7 @@ ECLIPTIC_TO_ICRS = np.array([
 ])
 
 
-class _CubicBodyEphemeris(EphemerisInterpolate):
+class _CubicBodyEphemeris(_SharedGridEphemeris):
     """Barycentric position of the Earth or the Sun, cubic interpolation on a 6-hour grid.
 
     The interpolation error is about a metre (the Earth's monthly motion about the
@@ -226,7 +295,6 @@ class _CubicBodyEphemeris(EphemerisInterpolate):
     (e.g. in horizon searches) reuse it.
     """
 
-    interp_kind = 3
     min_margin_seconds = 3.156e7
 
     def __init__(self, body):

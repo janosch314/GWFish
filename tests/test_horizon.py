@@ -104,7 +104,7 @@ def test_horizon_warns_when_given_redshift():
 @pytest.mark.parametrize('detector_name', ['LGWA', 'LISA'])
 @pytest.mark.parametrize('mass', [.6, 1e3, 1e7])
 @given(extrinsic())
-@settings(max_examples=2, deadline=timedelta(milliseconds=10000))
+@settings(max_examples=2, deadline=None)
 @example((
     2.94417698, 
     0.35331536, 

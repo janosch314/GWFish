@@ -19,6 +19,8 @@ def time_execution(func, *args, **kwargs):
     return t2 - t1
 
 def test_ephemeris_caching():
+    # the Moon's positions are cached for the whole session: start from an empty cache
+    ephemeris.MoonEphemeris.clear_cache()
     moon = ephemeris.MoonEphemeris()
     
     # about 30 years
