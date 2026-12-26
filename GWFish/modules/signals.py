@@ -32,6 +32,12 @@ There are two kinds of signals:
   evolution from the chirp mass; with ``fdot``, a linear frequency evolution and only the
   time-domain treatment), and ``phase`` is the phase at ``geocent_time``: the waveform model
   passed to `detector_signal` is not used for signals with ``f0``.
+
+  A signal with ``f0`` ends at the frequency ``max_frequency_cutoff``, if it has one (NaN or
+  ``inf``: it does not end); signals without it never end before the end of the observation.
+  For double white dwarfs, `dwd_merger_frequency` and `dwd_merger_frequency_of` give the end of
+  the inspiral in the contact and Roche scenarios of Benetti et al. (2026), to use as
+  ``max_frequency_cutoff``.
 """
 
 from dataclasses import dataclass
@@ -44,6 +50,8 @@ from . import auxiliary as aux
 from . import constants as cst
 from . import detection as det
 from . import waveforms as wf
+
+SOLAR_RADIUS = 6.957e8  # m
 
 # at most this many time samples for a signal with an f0 parameter
 MAX_TIME_DOMAIN_SAMPLES = 2 ** 22
@@ -68,6 +76,10 @@ MIN_HALF_BAND_BINS = 500
 # a linear grid narrower than the detector's band has at least this many points
 MIN_LINEAR_GRID_POINTS = 1000
 
+# white dwarfs: Chandrasekhar mass (Msun) and mean molecular weight per electron
+CHANDRASEKHAR_MASS = 1.44
+MU_E = 2.
+
 # at least this many samples per period of the detector's rotation
 MIN_SAMPLES_PER_MODULATION_PERIOD = 64
 
@@ -87,6 +99,8 @@ class SignalGrid:
     :attr duration: for a time-domain signal, the length of the time series; for an f0 signal
         treated in the frequency domain, the time it is observed for
     :attr sweep: for an f0 signal, the change of its frequency during the observation
+    :attr signal_end: for a time-domain signal that ends during the observation (at its end
+        frequency), the time from its start to its end
     """
     frequencyvector: np.ndarray
     method: str
@@ -98,6 +112,7 @@ class SignalGrid:
     merger_time: Optional[float] = None
     t_observation_start: Optional[float] = None
     sweep: Optional[float] = None
+    signal_end: Optional[float] = None
 
 
 def has_f0(parameters):
@@ -140,6 +155,102 @@ def frequency_at_time_to_merger(parameters, tau):
     return (5. / (256. * np.pi ** (8 / 3)) / mc ** (5 / 3) / np.asarray(tau)) ** (3 / 8)
 
 
+def white_dwarf_radius(mass):
+    """Radius of a white dwarf of the given mass (Msun), in m.
+
+    The mass-radius relation of a cold, fully degenerate star (Padmanabhan 2001), as used by
+    Benetti et al. (2026, A&A, doi:10.1051/0004-6361/202556940), Eq. 2:
+    R = 0.022 / mu_e (M / M_Ch)^(-1/3) [1 - (M / M_Ch)^(4/3)]^(1/2) R_sun, with mu_e = 2 and
+    M_Ch = 1.44 Msun. It agrees with SeBa's to better than 1% above 0.5 Msun.
+    """
+    x = np.asarray(mass, dtype=float) / CHANDRASEKHAR_MASS
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return 0.022 / MU_E * x ** (-1 / 3) * np.sqrt(1 - x ** (4 / 3)) * SOLAR_RADIUS
+
+
+def roche_lobe_fraction(q):
+    """Roche-lobe radius over the separation, for mass ratio q = donor / accretor (Eggleton 1983)."""
+    q = np.asarray(q, dtype=float)
+    return 0.49 * q ** (2 / 3) / (0.6 * q ** (2 / 3) + np.log(1 + q ** (1 / 3)))
+
+
+def dwd_merger_frequency(mass_1, mass_2, scenario='contact', redshift=0.):
+    """Gravitational-wave frequency at which the inspiral of a double white dwarf ends.
+
+    The two scenarios of Benetti et al. (2026, A&A, doi:10.1051/0004-6361/202556940), Sect. 2.1:
+
+    - ``'contact'``: the two white dwarfs touch, at the separation R(m1) + R(m2);
+    - ``'roche'``: the lighter white dwarf fills its Roche lobe (Eggleton 1983), at the separation
+      R(m_light) / r_L(m_light / m_heavy). This is the conservative choice; hydrodynamic
+      simulations find the merger at two to three white-dwarf radii, between the two.
+
+    The radii are from `white_dwarf_radius`, and the frequency is twice the Keplerian orbital
+    frequency at that separation.
+
+    :param mass_1, mass_2: source-frame masses in Msun (numbers or arrays)
+    :param scenario: ``'contact'`` or ``'roche'``
+    :param redshift: the frequency is divided by 1 + redshift (detector frame)
+    :return: frequency in Hz; NaN where a mass is not between 0 and the Chandrasekhar mass
+    """
+    m1 = np.asarray(mass_1, dtype=float)
+    m2 = np.asarray(mass_2, dtype=float)
+    if scenario == 'contact':
+        separation = white_dwarf_radius(m1) + white_dwarf_radius(m2)
+    elif scenario == 'roche':
+        light, heavy = np.minimum(m1, m2), np.maximum(m1, m2)
+        separation = white_dwarf_radius(light) / roche_lobe_fraction(light / heavy)
+    else:
+        raise ValueError(f"scenario must be 'contact' or 'roche', not {scenario!r}")
+    valid = (m1 > 0) & (m1 < CHANDRASEKHAR_MASS) & (m2 > 0) & (m2 < CHANDRASEKHAR_MASS)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        frequency = np.sqrt(cst.G * (m1 + m2) * cst.Msol / separation ** 3) / np.pi / (1 + np.asarray(redshift))
+    frequency = np.where(valid, frequency, np.nan)
+    return frequency[()] if frequency.ndim == 0 else frequency
+
+
+def dwd_merger_frequency_of(parameters, scenario='contact'):
+    """`dwd_merger_frequency` of a signal or a population, in the detector frame.
+
+    The masses can be given in any of GWFish's mass parameters; source-frame masses are those of
+    ``mass_1_source`` and ``mass_2_source`` if given, else the detector-frame masses divided by
+    1 + ``redshift`` (0 if not given).
+
+    Example: end the signals of a population of double white dwarfs at contact
+
+    ```
+    >>> import pandas as pd
+    >>> from GWFish.modules.signals import dwd_merger_frequency_of
+    >>> population = pd.DataFrame({'mass_1': [0.6, 1.0], 'mass_2': [0.6, 0.8]})
+    >>> population['max_frequency_cutoff'] = dwd_merger_frequency_of(population, 'contact')
+    >>> print([f'{f * 1e3:.1f} mHz' for f in population['max_frequency_cutoff']])
+    ['57.3 mHz', '115.1 mHz']
+
+    ```
+
+    :param parameters: a dict, pandas Series or DataFrame of signal parameters
+    :param scenario: ``'contact'`` or ``'roche'``
+    :return: the frequency in Hz (an array for a DataFrame); NaN where a mass is not between 0
+        and the Chandrasekhar mass
+    """
+    local = aux.check_and_convert_to_mass_1_mass_2(parameters.copy() if hasattr(parameters, 'copy') else dict(parameters))
+    keys = local.keys()
+    redshift = local['redshift'] if 'redshift' in keys else 0.
+    if 'mass_1_source' in keys and 'mass_2_source' in keys:
+        m1, m2 = local['mass_1_source'], local['mass_2_source']
+    else:
+        m1, m2 = local['mass_1'] / (1 + redshift), local['mass_2'] / (1 + redshift)
+    return dwd_merger_frequency(np.asarray(m1, dtype=float), np.asarray(m2, dtype=float), scenario,
+                                np.asarray(redshift, dtype=float))
+
+
+def _end_frequency(parameters):
+    """The frequency at which a signal with f0 ends: its max_frequency_cutoff, or None."""
+    cutoff = _get(parameters, 'max_frequency_cutoff')
+    if cutoff is None or not np.isfinite(cutoff):
+        return None
+    return cutoff
+
+
 def frequency_grid(detector, f_low, f_high):
     """A grid from f_low to f_high (within the detector's band) with the detector's spacing.
 
@@ -159,8 +270,9 @@ def frequency_grid(detector, f_low, f_high):
     return np.geomspace(f_low, f_high, num=detector.npoints)
 
 
-def _frequency_domain_grid(parameters, detector, t_start=None, t_end=None, merger_time=None):
-    """(see `signal_grid`)"""
+def _frequency_domain_grid(parameters, detector, t_start=None, t_end=None, merger_time=None,
+                           cutoff='parameters'):
+    """(see `signal_grid`); cutoff: the end frequency (default: the parameter max_frequency_cutoff)"""
     """Grid of a signal that merges at `merger_time` (default: geocent_time), observed from
     t_start (default: merger_time - mission_lifetime) to t_end."""
     tc = float(parameters['geocent_time']) if merger_time is None else merger_time
@@ -171,7 +283,8 @@ def _frequency_domain_grid(parameters, detector, t_start=None, t_end=None, merge
         f_low = max(f_low, float(frequency_at_time_to_merger(parameters, tc - t_start)))
     if t_end is not None and t_end < tc:
         f_high = min(f_high, float(frequency_at_time_to_merger(parameters, tc - t_end)))
-    cutoff = _get(parameters, 'max_frequency_cutoff')
+    if isinstance(cutoff, str):
+        cutoff = _get(parameters, 'max_frequency_cutoff')
     if cutoff is not None and np.isfinite(cutoff):
         f_high = min(f_high, cutoff)
     grid = SignalGrid(frequency_grid(detector, f_low, f_high), 'frequency_domain', merger_time=merger_time)
@@ -192,6 +305,11 @@ def _f0_grid(parameters, detector):
     t0 = float(parameters['geocent_time'])
     f0 = float(parameters['f0'])
     fdot = _fdot(parameters)
+    f_cut = _end_frequency(parameters)
+    if f_cut is not None and f_cut <= f0 and (fdot is None or fdot >= 0):
+        # the signal has ended before the observation starts
+        return SignalGrid(np.zeros(0), 'time_domain', t_start=t0, duration=T, n_samples=0,
+                          bins=np.zeros(0, dtype=int), sweep=0., signal_end=0.)
 
     if fdot is not None:
         f_end = f0 + fdot * T
@@ -204,8 +322,18 @@ def _f0_grid(parameters, detector):
         tau0 = float(time_to_merger(parameters, f0))
         if tau0 <= T:
             # merges during the observation
-            return _frequency_domain_grid(parameters, detector, t_start=t0, merger_time=t0 + tau0)
+            return _frequency_domain_grid(parameters, detector, t_start=t0, merger_time=t0 + tau0,
+                                          cutoff=f_cut)
         f_low, f_high = f0, float(frequency_at_time_to_merger(parameters, tau0 - T))
+
+    # ends during the observation
+    signal_end = None
+    if f_cut is not None and f_cut < f_high:
+        if fdot is not None:
+            signal_end = (f_cut - f0) / fdot
+        else:
+            signal_end = tau0 - float(time_to_merger(parameters, f_cut))
+        f_high = f_cut
 
     period = MODULATION_PERIOD[detector.location]
     half_band = max(MAX_SPEED_OVER_C * f_high + MODULATION_HARMONICS / period, MIN_HALF_BAND_BINS / T)
@@ -223,7 +351,7 @@ def _f0_grid(parameters, detector):
                 f'during the observation, which would take {n_samples} time samples '
                 f'(at most {MAX_TIME_DOMAIN_SAMPLES}).')
         return _frequency_domain_grid(parameters, detector, t_start=t0, t_end=t0 + T,
-                                      merger_time=t0 + tau0)
+                                      merger_time=t0 + tau0, cutoff=f_cut)
 
     carrier = 0.5 * (f_low + f_high)
     df = 1. / T
@@ -232,7 +360,8 @@ def _f0_grid(parameters, detector):
     else:
         bins = np.zeros(0, dtype=int)
     return SignalGrid(carrier + bins * df, 'time_domain', t_start=t0, duration=T,
-                      n_samples=n_samples, carrier=carrier, bins=bins, sweep=f_high - f_low)
+                      n_samples=n_samples, carrier=carrier, bins=bins, sweep=f_high - f_low,
+                      signal_end=signal_end)
 
 
 def signal_grid(parameters, detector):
@@ -328,6 +457,9 @@ def time_domain_signal(parameters, detector, grid):
     polarizations, frequency, cycles = time_domain_polarizations(parameters, since_start)
     phase = float(parameters['phase']) + 2 * np.pi * (cycles - grid.carrier * since_start)
     polarizations = polarizations * np.exp(1.j * phase)[:, np.newaxis]
+    if grid.signal_end is not None:
+        # the signal has ended (at its end frequency); the end is that of the grid's parameters
+        polarizations[since_start > grid.signal_end] = 0.
 
     local = dict(parameters)
     project = {'moon': det.projection_moon, 'solarorbit': det.projection_solarorbit,

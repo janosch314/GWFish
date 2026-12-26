@@ -44,6 +44,37 @@ the observation, here 1 January 2035, and that the distances are in Mpc.
 The frequency evolves as general relativity predicts for the given chirp mass; a parameter
 `fdot` would set a different, linear evolution, as for binaries that exchange mass.
 
+## Where the inspiral ends
+
+GWFish evolves a signal with `f0` for the whole mission, unless it has the parameter
+`max_frequency_cutoff`, the frequency at which it ends. For double white dwarfs this is where
+the inspiral ends, which depends on the physics of their merger. GWFish implements the two
+scenarios of [Benetti et al. (2026)](https://doi.org/10.1051/0004-6361/202556940), which bracket
+the possibilities:
+
+- **contact**: the two white dwarfs touch, at a separation equal to the sum of their radii;
+- **Roche**: the lighter white dwarf fills its Roche lobe and starts to be disrupted. This is the
+  conservative choice: hydrodynamic simulations find the merger at two to three white-dwarf radii.
+
+The radii follow from the mass-radius relation of degenerate matter. `dwd_merger_frequency_of`
+gives these frequencies for any of GWFish's mass parameters, and we end the signals at contact:
+
+```python
+>>> from GWFish.modules.signals import dwd_merger_frequency_of
+
+>>> print(f"contact {1e3 * dwd_merger_frequency_of(population.iloc[0], 'contact'):.1f} mHz, "
+...       f"Roche {1e3 * dwd_merger_frequency_of(population.iloc[0], 'roche'):.1f} mHz")
+contact 57.3 mHz, Roche 37.8 mHz
+>>> population['max_frequency_cutoff'] = dwd_merger_frequency_of(population, 'contact')
+
+```
+
+None of these binaries reaches contact during the observation: the 50 mHz binary reaches about
+51 mHz in LGWA's ten years. (In the Roche scenario, the 50 mHz binary would not exist as a detached
+binary: its lighter white dwarf would already be losing mass.) The last section shows a binary that
+does reach contact. GWFish does not set `max_frequency_cutoff` itself, since the masses alone do not
+tell white dwarfs from neutron stars, whose masses also lie below the Chandrasekhar mass.
+
 ## SNRs and sky localization
 
 The Fisher matrix analysis works as for any other signal. We include all the parameters of the
@@ -129,6 +160,38 @@ mission lifetime. They cover the 2 mHz signal and its sidebands: the Doppler shi
 around the Sun and the Earth, and the modulation by the Moon's rotation, which turns the detector's
 antenna pattern once every 27.3 days. `signal` holds the signal in each of LGWA's two components, on
 these frequencies.
+
+## A binary that reaches contact
+
+A binary like those above, at 56.5 mHz and 10 kpc, comes into contact during LGWA's observation.
+We compare its signal without an end, ending at contact, and ending at the Roche limit:
+
+```python
+>>> from GWFish.modules.detection import SNR
+
+>>> near_contact = population.iloc[0].copy()
+>>> near_contact['f0'], near_contact['luminosity_distance'] = 0.0565, 1e-2
+>>> for scenario in [None, 'contact', 'roche']:
+...     near_contact['max_frequency_cutoff'] = np.inf if scenario is None else dwd_merger_frequency_of(near_contact, scenario)
+...     signal, grid = detector_signal(near_contact, lgwa)
+...     snr = np.sqrt(np.sum(SNR(lgwa, signal, frequencyvector=grid.frequencyvector) ** 2))
+...     if grid.signal_end is None:
+...         ends = 'does not end'
+...     elif grid.signal_end == 0:
+...         ends = 'has ended before the observation'
+...     else:
+...         ends = f'ends after {grid.signal_end / 3.156e7:.1f} years'
+...     print(f'{str(scenario):8s}: SNR {snr:4.0f}, the signal {ends}')
+None    : SNR  647, the signal does not end
+contact : SNR  427, the signal ends after 4.6 years
+roche   : SNR    0, the signal has ended before the observation
+
+```
+
+At contact the signal ends after 4.6 of LGWA's ten years, with two thirds of the SNR of a signal
+that would go on: the SNR squared drops to 0.44 of its value, a little less than in proportion to the
+time observed, since the amplitude grows with the frequency and the part that is cut off is the louder one. In the Roche scenario the binary is beyond its Roche limit from the
+start: it is not a detached binary, and GWFish gives it no signal.
 
 ## What the results show
 

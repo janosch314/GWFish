@@ -26,6 +26,16 @@ render_plugin = "myst"
 no_index = true
 ```
 
+```{autodoc2-object} GWFish.modules.signals.dwd_merger_frequency
+render_plugin = "myst"
+no_index = true
+```
+
+```{autodoc2-object} GWFish.modules.signals.dwd_merger_frequency_of
+render_plugin = "myst"
+no_index = true
+```
+
 (#utility-functions)=
 ### Utility functions
 
