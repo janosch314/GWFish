@@ -17,7 +17,9 @@ $$
 which is zero at the injection.
 
 In this tutorial we compare posterior widths with Fisher errors for a
-GW170817-like binary neutron star observed by the Einstein Telescope.
+GW170817-like binary neutron star observed by the Einstein Telescope in its 2L configuration:
+two 15 km L-shaped interferometers, in Sardinia (`ET_Sardinia`) and at the candidate site
+in Saxony (`ET_Saxony`).
 
 ## The event
 
@@ -52,19 +54,24 @@ nine parameters below.
 >>> fisher_parameters = ['mass_1', 'mass_2', 'luminosity_distance', 'theta_jn',
 ...                      'ra', 'dec', 'psi', 'phase', 'geocent_time']
 >>> waveform_model = 'IMRPhenomD_NRTidalv2'
->>> network = Network(['ET_Sardinia'])
+>>> network = Network(['ET_Sardinia', 'ET_Saxony'])
 
 ```
 
 ## Fisher errors
 
+The network's Fisher matrix is the sum of those of its detectors:
+
 ```python
->>> fisher, snr_square = compute_detector_fisher(
-...     network.detectors[0], injection,
-...     fisher_parameters=fisher_parameters, waveform_model=waveform_model)
+>>> fisher, snr_square = 0., 0.
+>>> for detector in network.detectors:
+...     detector_fisher, detector_snr_square = compute_detector_fisher(
+...         detector, injection,
+...         fisher_parameters=fisher_parameters, waveform_model=waveform_model)
+...     fisher, snr_square = fisher + detector_fisher, snr_square + detector_snr_square
 >>> covariance = invertSVD(fisher)[0]
 >>> print(f'{np.sqrt(snr_square):.0f}')
-511
+889
 
 ```
 
@@ -88,10 +95,10 @@ to these coordinates with the Jacobian of $(\mathcal{M}, q)$ with respect to $(m
 >>> fisher_errors = dict(zip(sampled_parameters, np.sqrt(np.diag(covariance_sampled))))
 >>> for name in ['chirp_mass', 'luminosity_distance', 'theta_jn', 'geocent_time']:
 ...     print(f'{name}: {fisher_errors[name]:.2e}')
-chirp_mass: 6.23e-08
-luminosity_distance: 3.44e+00
-theta_jn: 1.24e-01
-geocent_time: 7.17e-05
+chirp_mass: 2.86e-08
+luminosity_distance: 6.45e-01
+theta_jn: 2.38e-02
+geocent_time: 4.30e-05
 
 ```
 
@@ -104,7 +111,7 @@ and mass ratio are converted to component masses automatically:
 ```python
 >>> likelihood = ZeroNoiseLikelihood(network, injection, waveform_model=waveform_model)
 >>> print(f'{likelihood.network_snr():.0f}')
-511
+889
 >>> abs(likelihood.log_likelihood(truth)) < 1e-6
 True
 >>> likelihood.log_likelihood({'luminosity_distance': 50.}) < -1
@@ -112,8 +119,8 @@ True
 
 ```
 
-One evaluation of this likelihood, for the Einstein Telescope's grid of 1000 frequencies,
-takes about 1 ms.
+One evaluation of this likelihood, for the two detectors' grids of 1000 frequencies each,
+takes about 3 ms.
 
 ## Sampling with Bilby
 
@@ -150,7 +157,7 @@ result = bilby.run_sampler(
     sample='acceptance-walk',
     naccept=10,
     outdir='outdir',
-    label='gw170817_et',
+    label='gw170817_et2l',
 )
 
 posterior = result.posterior
@@ -160,42 +167,37 @@ for name in sampled_parameters:
 
 ## Results
 
-We ran the code above twice, with Bilby 2.8.2 and dynesty 2.1.5. Each run needed between
-116 000 and 158 000 likelihood evaluations, took between 2.4 and 3 minutes on a single core,
-and gave 196 and 197 posterior samples. The table compares the standard deviation of each
-parameter's posterior with its Fisher error, for both runs.
+We ran the code above twice, with Bilby 2.8.2 and dynesty 2.1.5. Each run needed about
+64 000 likelihood evaluations, took about 2.5 minutes on a single core, and gave 251 and
+236 posterior samples. The table compares the standard deviation of each parameter's
+posterior with its Fisher error, for both runs.
 
 | Parameter | Fisher error | Ratio, run 1 | Ratio, run 2 |
 |---|---|---|---|
-| chirp mass ($M_\odot$) | 6.23e-08 | 0.89 | 0.97 |
-| mass ratio | 4.11e-04 | 0.88 | 0.88 |
-| luminosity distance (Mpc) | 3.44 | 0.50 | 0.40 |
-| inclination $\theta_{JN}$ (rad) | 1.24e-01 | 1.75 | 1.61 |
-| right ascension (rad) | 5.91e-03 | 0.80 | 0.81 |
-| declination (rad) | 3.94e-03 | 0.72 | 0.83 |
-| polarization $\psi$ (rad) | 2.27e-01 | 5.07 | 4.20 |
-| phase (rad) | 2.28e-01 | 5.04 | 4.19 |
-| arrival time (s) | 7.17e-05 | 0.64 | 0.74 |
+| chirp mass ($M_\odot$) | 2.86e-08 | 0.96 | 1.02 |
+| mass ratio | 2.19e-04 | 0.93 | 0.96 |
+| luminosity distance (Mpc) | 0.645 | 1.02 | 0.99 |
+| inclination $\theta_{JN}$ (rad) | 2.38e-02 | 1.04 | 1.03 |
+| right ascension (rad) | 1.91e-03 | 1.02 | 0.94 |
+| declination (rad) | 1.88e-03 | 0.99 | 0.96 |
+| polarization $\psi$ (rad) | 7.29e-02 | 0.99 | 0.90 |
+| phase (rad) | 7.26e-02 | 0.99 | 0.91 |
+| arrival time (s) | 4.30e-05 | 0.99 | 0.94 |
 
-Such short runs are uncertain: the ratios of the two runs differ by up to 25%. Runs with
-more live points are needed for precise values.
+For all nine parameters, the posterior widths agree with the Fisher errors to within 10%,
+which is about the precision of such short runs (the two runs differ by up to 10%), and the
+posterior means lie within 0.3 Fisher standard deviations of the injection.
+No posterior came close to the edges of the $\pm 8 \sigma$ prior range.
 
-Even so, the picture is clear. The Fisher errors describe the masses, the sky position and
-the arrival time to within about 40%.
-
-The distance, the inclination, the polarization and the phase are not described by the
-Fisher matrix. The source is seen almost face-off ($\theta_{JN} = 2.55$ rad), and the
-Einstein Telescope's single L-shaped interferometer measures essentially one combination of
-the two polarizations: the distance is degenerate with the inclination, and the polarization
-angle with the phase. In both runs the posterior of the inclination moved 4 to 5 Fisher
-standard deviations from the injection, towards face-off ($\theta_{JN} = \pi$), and that of
-the distance moved by about 2. The posteriors of the polarization and the phase are 4 to 5
-times wider than their Fisher errors.
+This is not true of every network. With the two L-shaped interferometers rotated with
+respect to each other, the 2L network measures both polarizations, which breaks the
+degeneracies between the distance and the inclination, and between the polarization angle
+and the phase. Observed by only one of the two interferometers, the same source (seen almost
+face-off, $\theta_{JN} = 2.55$ rad) has posteriors of the distance, inclination,
+polarization and phase that are far from Gaussian, and Fisher errors that do not describe them.
 
 ```{note}
-The posteriors of the polarization and the phase filled the whole $\pm 8 \sigma$ prior range in
-both runs, and in the second run the inclination reached its edge. Their true posterior widths are
-therefore larger than in the table, and the distance's posterior is narrower than its Fisher
-error only because the prior cuts off the inclination. For these parameters, a run with their
-full physical ranges is needed for a quantitative comparison.
+Runs with more live points are needed for precise values of the ratios. For sources with
+degenerate parameters, use priors that cover the parameters' full physical ranges, since
+the posterior can reach the edges of a $\pm 8 \sigma$ range.
 ```

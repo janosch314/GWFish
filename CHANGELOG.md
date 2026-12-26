@@ -7,7 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 - Doctests and tutorials updated for ET as `ET_Sardinia`, a single 15 km L (they still expected the
-    triangle's numbers and the name `ET`); the posterior-sampling tutorial's two Bilby runs were redone
+    triangle's numbers and the name `ET`); the posterior-sampling tutorial uses the 2L network
+    (`ET_Sardinia` + `ET_Saxony`), and its two Bilby runs were redone
 - **Frequency grids of individual signals, and signals with `f0`** (new module `GWFish.modules.signals`)
     - `detector_signal(parameters, detector, ...)` gives a signal and its own frequency grid; SNR,
         Fisher matrices (`scalar_product`, `Derivative`), horizons, `utilities.get_snr`/`get_fd_signal` and the
