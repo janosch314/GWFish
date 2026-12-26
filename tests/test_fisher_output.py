@@ -119,8 +119,9 @@ def test_fisher_analysis_output(mocker, reference):
     fisher_parameters = list(params.keys())
     fisher_parameters.remove('redshift')
 
+    # 2L network: ET in Sardinia and ET_Saxony
     network = Network(
-        detector_ids=["ET"],
+        detector_ids=["ET", "ET_Saxony"],
     )
 
     mocker.patch("numpy.savetxt")
@@ -129,7 +130,7 @@ def test_fisher_analysis_output(mocker, reference):
         network=network,
         parameter_values=parameter_values,
         fisher_parameters=fisher_parameters,
-        sub_network_ids_list=[[0]],
+        sub_network_ids_list=[[0, 1]],
         population_name="test",
         waveform_class=waveforms.TaylorF2,
         waveform_model='TaylorF2',
@@ -142,9 +143,9 @@ def test_fisher_analysis_output(mocker, reference):
         "err_dec err_psi err_phase err_geocent_time err_sky_location"
     )
 
-    assert np.savetxt.call_args.args[0].name == "Errors_ET_test_SNR10.txt"
+    assert np.savetxt.call_args.args[0].name == "Errors_ET_ET_Saxony_test_SNR10.txt"
     reference.check(
-        "fisher_output_ET_TaylorF2_sky",
+        "fisher_output_ET2L_TaylorF2_sky",
         header.split(),
         np.savetxt.call_args.args[1],
         rtol=1e-5,
@@ -182,10 +183,10 @@ def test_fisher_analysis_output_nosky(mocker, reference):
     fisher_parameters.remove('redshift')
     fisher_parameters.remove('dec')
 
+    # 2L network: ET in Sardinia and ET_Saxony
     network = Network(
-        detector_ids=["ET"],
+        detector_ids=["ET", "ET_Saxony"],
     )
-
 
     mocker.patch("numpy.savetxt")
 
@@ -193,7 +194,7 @@ def test_fisher_analysis_output_nosky(mocker, reference):
         network=network,
         parameter_values=parameter_values,
         fisher_parameters=fisher_parameters,
-        sub_network_ids_list=[[0]],
+        sub_network_ids_list=[[0, 1]],
         population_name="test",
         waveform_class=waveforms.TaylorF2,
         waveform_model='TaylorF2',
@@ -206,9 +207,9 @@ def test_fisher_analysis_output_nosky(mocker, reference):
         "err_psi err_phase err_geocent_time"
     )
 
-    assert np.savetxt.call_args.args[0].name == "Errors_ET_test_SNR10.txt"
+    assert np.savetxt.call_args.args[0].name == "Errors_ET_ET_Saxony_test_SNR10.txt"
     reference.check(
-        "fisher_output_ET_TaylorF2_nosky",
+        "fisher_output_ET2L_TaylorF2_nosky",
         header.split(),
         np.savetxt.call_args.args[1],
         rtol=1e-5,
