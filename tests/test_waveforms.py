@@ -1,7 +1,8 @@
 import numpy as np
 
 from GWFish.modules.detection import Detector, projection
-from GWFish.modules.waveforms import TaylorF2
+from GWFish.modules.signals import detector_signal
+from GWFish.modules.waveforms import TaylorF2, t_of_f_PN
 
 import pytest
 
@@ -56,8 +57,8 @@ def test_max_f_cutoff_170817():
     
     assert not np.allclose(proj_no_cutoff[-1, :], 0j, atol=ATOL)
     
-@pytest.mark.parametrize('redefine_tf_vectors', [True, False])
-def test_max_f_cutoff_signal_duration(redefine_tf_vectors):
+def test_max_f_cutoff_signal_duration():
+    """max_frequency_cutoff ends the signal's grid; the mission lifetime starts it."""
 
     # 170817-like parameters, with masses switched to BWD-like ones.
     params = {
@@ -70,79 +71,32 @@ def test_max_f_cutoff_signal_duration(redefine_tf_vectors):
         'dec': -0.41,
         'psi': 1.6,
         'phase': 0,
-        # the signal at 0.13 to 0.2 Hz lies ~20 years before geocent_time: keep it within
-        # LGWA's stored lunar frame (2005 to 2055)
+        # merger time; the 10-year observation before it lies within LGWA's stored lunar frame (2005 to 2055)
         'geocent_time': 1_800_000_000,
         'max_frequency_cutoff': .2,
     }
 
     # LGWA mission duration is 10 years
     detector = Detector('LGWA')
-    
-    # if the BWD merges at 0.2 Hz (say), then the relevant part of the waveform is 
-    # at best the one from 0.13Hz to 0.2Hz, since the BWD will take ~10yr to get
-    # through that interval.
-    
+    start = params['geocent_time'] - detector.mission_lifetime
+
+    # the signal's own grid: from the frequency at the start of the observation to the cutoff
+    signal, grid = detector_signal(params, detector, waveform_model='TaylorF2', waveform_class=TaylorF2)
+    frequencies = grid.frequencyvector
+    assert len(frequencies) == detector.npoints
+    assert frequencies[-1] == pytest.approx(params['max_frequency_cutoff'])
+    assert t_of_f_PN(params, frequencies[:1])[0] == pytest.approx(start, abs=1e-3)
+    assert np.all(signal != 0.j)
+
+    # projection on the detector's grid: zero above the cutoff and before the start of the observation
     data_params = {
         'frequencyvector': detector.frequencyvector,
         'f_ref': 50.
     }
     waveform_obj = TaylorF2('TaylorF2', params, data_params)
-    polarizations = waveform_obj()
-    timevector = waveform_obj.t_of_f
-
-    if redefine_tf_vectors:
-        signal, timevector, frequencyvector = projection(
-            params,
-            detector,
-            polarizations,
-            timevector,
-            redefine_tf_vectors=True
-        )
-    
-    else:
-        signal = projection(
-            params,
-            detector,
-            polarizations,
-            timevector,
-        )
-    
-    # if the signal is all zero that's a problem
-    assert not np.all(signal == 0.j)
-
-    signal_nonzero_indices, = np.where(signal[:, 0])
-
-    # the indices at which the signal is nonzero should be "in the middle",
-    # not starting nor ending at the edge frequencies
-    assert signal_nonzero_indices[0] > 0
-    assert signal_nonzero_indices[-1] < timevector.shape[0]
-    
-    # hardest check: the region of the signal for which the
-    # waveform is nonzero should last the correct amount of time
-    nonzero_times = timevector[signal_nonzero_indices]
-    
-    # we define a margin of error based on the discretization of the time vector
-    # in the region where the signal is nonzero
-    
-    delta_t = (
-        nonzero_times[1] - nonzero_times[0]
-    ) + (
-        nonzero_times[-1] - nonzero_times[-2]
-    )
-    
-    # time delta corresponding to the lowest frequency spacing 
-    # in which the signal is considered to be nonzero
-    # it should be smaller than one year
-    assert delta_t < 3e7
-    
-    if redefine_tf_vectors:
-        # expect this to be close to 1000
-        assert len(nonzero_times) > 900
-
-    assert np.isclose(
-        detector.mission_lifetime, 
-        nonzero_times[-1] - nonzero_times[0],
-        atol = delta_t,
-        rtol = 0
-    )
+    timevector = np.reshape(waveform_obj.t_of_f, -1)
+    signal = projection(params, detector, waveform_obj(), waveform_obj.t_of_f)
+    ff = np.reshape(detector.frequencyvector, -1)
+    expected_nonzero = (ff <= params['max_frequency_cutoff']) & (timevector >= start - 1e-9 * detector.mission_lifetime)
+    assert np.any(expected_nonzero)
+    np.testing.assert_array_equal(signal[:, 0] != 0, expected_nonzero)

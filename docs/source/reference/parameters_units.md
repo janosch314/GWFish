@@ -13,7 +13,14 @@ The parameters used to describe a {term}`CBC` within `GWFish` are as follows:
 - `'ra'`: the right ascension of the merger, in radians;
 - `'dec'`: the declination of the merger, in radians;
 - `'geocent_time'`: the time of merger, expressed as [GPS time](https://www.andrews.edu/~tzs/timeconv/timeconvert.php?);
-- `'max_frequency_cutoff'`: a maximum frequency at which to cut off the waveform, in Hz;
+    for signals with `'f0'`, the start of the observation;
+- `'max_frequency_cutoff'`: a maximum frequency at which to cut off the waveform, in Hz
+    (the time of merger stays `'geocent_time'`);
+- `'f0'`: for slowly evolving binaries such as double white dwarfs, the gravitational-wave frequency
+    at `'geocent_time'`, in Hz; such signals are simulated over the detector's mission lifetime
+    (see [signal duration and frequency grids](../explanation/temporal_truncation.md));
+- `'fdot'`: optional, with `'f0'`: the time derivative of the gravitational-wave frequency, in Hz/s,
+    in place of that of general relativity;
 - `'a_1'`: dimensionless spin parameter of primary component; it ranges in $[0, 1]$
 - `'a_2'`: dimensionless spin parameter of secondary component; it ranges in $[0, 1]$
 - `'tilt_1'`: zenith angle between the spin and orbital angular momenta for the primary component in [rad]; it ranges in $[0, \pi]$

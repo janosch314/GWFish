@@ -14,6 +14,18 @@ render_plugin = "myst"
 no_index = true
 ```
 
+## Detector signals
+
+```{autodoc2-object} GWFish.modules.signals.detector_signal
+render_plugin = "myst"
+no_index = true
+```
+
+```{autodoc2-object} GWFish.modules.signals.signal_grid
+render_plugin = "myst"
+no_index = true
+```
+
 (#utility-functions)=
 ### Utility functions
 

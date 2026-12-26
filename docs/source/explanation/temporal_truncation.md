@@ -1,46 +1,67 @@
-# Temporal truncation
+# Signal duration and frequency grids
 
-## Mission lifetime constraints
+Each signal gets a frequency grid of its own,
+made by `GWFish.modules.signals.detector_signal` (see [the API reference](#api-reference)).
+All SNR, Fisher-matrix, horizon and likelihood calculations use it.
+There are two kinds of signals.
 
-<!-- TODO add a figure -->
+## Signals that merge (no `f0` parameter)
 
-In the detector projection computation for space- and Moon-based detectors,
-a truncation is applied at low frequencies: specifically, if the coalescence
-happens at time $t_c$, the waveform is set to zero for all times $t$ such that 
+`geocent_time` is the time of merger $t_c$, and the frequency-domain waveform is projected onto
+the detector at the time $t(f)$ when the signal has frequency $f$.
 
-$$ t < t_c - t_m,
-$$
-
-where $t_m$ is the mission lifetime.
-This is an optimistic choice, since it amounts to assuming that the system at hand 
+For space- and Moon-based detectors, the observation lasts the mission lifetime $t_m$ and
+ends at merger: the signal's grid starts at the frequency $f(t_c - t_m)$ that the signal has
+at the start of the observation (leading post-Newtonian order), and ends at the detector's `fmax`.
+This is an optimistic choice, since it amounts to assuming that the system at hand
 will merge precisely at the end of the mission's lifetime.
+The grid has the detector's spacing: `npoints` geometrically spaced frequencies, or a linear
+spacing `df` with at least 1000 frequencies.
+Signals that start below the detector's `fmin` use the detector's own grid.
 
-This correction is not required for Earth-based detectors, since they are 
-necessarily constrained to $f \gtrsim 1 \text{Hz}$, and even the lightest compact 
+This correction is not required for Earth-based detectors, since they are
+necessarily constrained to $f \gtrsim 1 \text{Hz}$, and even the lightest compact
 objects will not take more than a few days to merge from those frequencies, which
 is much shorter than any sensible mission duration.
 
-Non-{term}`CBC` sources do not respect these considerations, but at the moment `GWFish` 
-does not offer strong support for them.
+### `max_frequency_cutoff`
 
-## `max_frequency_cutoff` details
+This [parameter](parameter-definitions-units) ends the signal's grid at a lower frequency than
+the detector's `fmax`. It does not move the observation: `geocent_time` stays the time of merger.
 
-This [parameter](parameter-definitions-units) allows one to truncate the waveform at a specific upper frequency.
-It is integrated with the mission lifetime constraint, i.e. the "coalescence time"
-is adapted to be the time for which the given frequency is reached.
+## Signals with an `f0` parameter
 
-## The `redefine_tf_vectors` parameter
+Double white dwarfs and other slowly evolving binaries are given by their gravitational-wave
+frequency `f0` at `geocent_time`, which is the start of the observation; the observation
+lasts the detector's mission lifetime (an `f0` signal in a detector without `mission_lifetime`,
+such as the Earth-based ones, is an error).
+The frequency evolves as in general relativity, at leading order:
+$f(t) = f_0 (1 - (t - t_0)/\tau_0)^{-3/8}$, with $\tau_0$ the time from $f_0$ to merger, set by
+the chirp mass; alternatively, the parameter `fdot` gives a linear evolution $f(t) = f_0 + \dot f (t - t_0)$,
+for instance for mass-transferring binaries. The amplitude is that of a circular binary of the given
+chirp mass and distance, and `phase` is the phase at `geocent_time`.
 
-Certain GWFish functions (see [here](#api-reference)) offer the boolean parameter `redefine_tf_vectors`.
+These signals evolve so slowly that the detector's motion modulates them faster than their frequency
+changes by a frequency bin: the stationary-phase time $1/\sqrt{\dot f}$ of a double white dwarf at
+a few mHz is longer than the mission, while the Moon rotates in 27 days and the Earth, the Moon and
+LISA orbit the Sun in a year. The modulations spread the signal over sidebands, and there is no time
+$t(f)$ at which to evaluate the detector's response. `GWFish` therefore simulates the strain in the time
+domain, projects it onto the detector sample by sample (the response, including the Doppler delay to
+the barycentre, at the instantaneous frequency), and Fourier transforms the projected time series.
+The grid is uniform with spacing $1/t_m$, and covers the frequency evolution plus the Doppler width
+($\approx 1.2\times 10^{-4} f$) and eight harmonics of the detector's rotation on either side
+(at least 500 bins).
 
-In the default configuration this is `False`, which means that in the computation of all relevant 
-integrals the frequency grid is fixed to be the one from the detector definition (for examples see [the list of included detectors](#included-detectors)).
-For the typical {term}`CBC` sources seen by ground-based detectors, this is a good approximation, since they span a wide range of frequencies.
+Signals that would need more than $2^{22}$ samples, or that merge during the observation, chirp fast
+enough for $t(f)$ to hold. They are computed in the stationary-phase approximation of the same model,
+projected at $t(f)$, from `f0` to the frequency at the end of the observation (or the detector's `fmax`).
+Where both treatments apply they agree to better than a percent in SNR and Fisher errors; where
+$1/\sqrt{\dot f}$ is longer than the modulation periods, $t(f)$ misrepresents the modulations
+(for example, it overestimates the precision of `f0` several times and misestimates the sky area).
 
-Some low-frequency sources, on the other hand, evolve very slowly in frequency, meaning that 
-performing the integrals on a fixed grid with bounds corresponding to the mission lifetime would
-result in few or even no grid points in the integration region. 
+The waveform model passed to the GWFish functions is not used for signals with `f0`.
 
-If this can happen, one should activate `redefine_tf_vectors`: this option will compute the frequency
-region in which the given signal evolves, and define custom time and frequency vectors to specifically
-cover that region. This slows down evaluation, but it is necessary in some cases.
+## `redefine_tf_vectors`
+
+This parameter of earlier versions of `GWFish` is deprecated: it has no effect, since each signal
+has its own frequency grid.

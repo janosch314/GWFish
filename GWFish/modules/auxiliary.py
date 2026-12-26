@@ -144,9 +144,13 @@ def horizon(network, parameters, frequencyvector, detSNR, T, fmax):
               .format(local_params['mass_1'] + local_params['mass_2'], detSNR[1], zmax))
 
 
-def scalar_product(deriv1, deriv2, detector):
+def scalar_product(deriv1, deriv2, detector, frequencyvector=None):
+    """Noise-weighted scalar product 4 Re int a b* / Sn df, for each detector component.
+
+    :param frequencyvector: the frequencies of deriv1 and deriv2; defaults to the detector's
+    """
     components = detector.components
-    ff = detector.frequencyvector
+    ff = detector.frequencyvector if frequencyvector is None else np.asarray(frequencyvector)
 
     if deriv1.ndim == 1:
         deriv1 = deriv1[:, np.newaxis]
@@ -155,9 +159,9 @@ def scalar_product(deriv1, deriv2, detector):
     if ff.ndim == 1:
         ff = ff[:, np.newaxis]
 
-    df = ff[1, 0] - ff[0, 0]
-
     scalar_prods = np.zeros(len(components))
+    if len(ff) < 2:
+        return scalar_prods
     for k in np.arange(len(components)):
         scalar_prods[k] = 4 * trapezoid(
                 np.real(deriv1[:, k] * np.conjugate(deriv2[:, k])) / components[k].Sn(ff[:, 0]), ff[:, 0], axis=0)
