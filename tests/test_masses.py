@@ -18,7 +18,7 @@ def from_m1_m2_to_mChirp_q(m1, m2):
 
 def test_snr_different_mass_inputs():
 
-    detectors = ['ET']
+    detectors = ['ET_Sardinia']
     network = Network(detector_ids = detectors, detection_SNR = (0., 8.))
     waveform_model = 'IMRPhenomD_NRTidalv2'
 

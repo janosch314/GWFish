@@ -19,6 +19,8 @@ def time_execution(func, *args, **kwargs):
     return t2 - t1
 
 def test_ephemeris_caching():
+    # the Moon's positions are cached for the whole session: start from an empty cache
+    ephemeris.MoonEphemeris.clear_cache()
     moon = ephemeris.MoonEphemeris()
     
     # about 30 years
@@ -164,11 +166,11 @@ def test_phase_term_differentiated(ephem, plot):
         plt.show()
     
 def test_einstein_telescope_localization(plot, gw170817_params):
-    et = Detector('ET')
+    et = Detector('ET_Sardinia')
     
     location = et.components[0].ephem.location
     
-    et_gcrs = Detector('ET')
+    et_gcrs = Detector('ET_Sardinia')
     for component in et_gcrs.components:
         component.ephem = ephemeris.EarthLocationGCRSEphemeris(location)
     

@@ -52,7 +52,7 @@ nine parameters below.
 >>> fisher_parameters = ['mass_1', 'mass_2', 'luminosity_distance', 'theta_jn',
 ...                      'ra', 'dec', 'psi', 'phase', 'geocent_time']
 >>> waveform_model = 'IMRPhenomD_NRTidalv2'
->>> network = Network(['ET'])
+>>> network = Network(['ET_Sardinia'])
 
 ```
 

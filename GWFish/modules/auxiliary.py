@@ -117,7 +117,7 @@ def horizon(network, parameters, frequencyvector, detSNR, T, fmax):
         proj = np.zeros((len(hp), len(components)), dtype=complex)
 
         for k in np.arange(len(components)):
-            if detector.name == 'ET':
+            if detector.location == 'earth' and len(components) == 3:  # triangle (earthDelta)
                 n = components[k].ifo_id
                 az = n * np.pi * 2. / 3.
                 opening_angle = np.pi / 3.

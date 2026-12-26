@@ -189,7 +189,7 @@ class Network:
     Example initialization:
     
     ```
-    >>> network = Network(['ET', 'CE20'])
+    >>> network = Network(['ET_Sardinia', 'CE20'])
     >>> print(network.name)
     ET_CE20
     

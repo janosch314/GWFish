@@ -273,7 +273,7 @@ def compute_detector_fisher(
     
     ```
     >>> from GWFish.modules.detection import Detector
-    >>> detector = Detector('ET')
+    >>> detector = Detector('ET_Sardinia')
     >>> params = {
     ...    'mass_1': 10.,
     ...    'mass_2': 10.,

@@ -119,9 +119,9 @@ def test_fisher_analysis_output(mocker, reference):
     fisher_parameters = list(params.keys())
     fisher_parameters.remove('redshift')
 
-    # 2L network: ET in Sardinia and ET_Saxony
+    # 2L network: ET_Sardinia and ET_Saxony
     network = Network(
-        detector_ids=["ET", "ET_Saxony"],
+        detector_ids=["ET_Sardinia", "ET_Saxony"],
     )
 
     mocker.patch("numpy.savetxt")
@@ -143,7 +143,7 @@ def test_fisher_analysis_output(mocker, reference):
         "err_dec err_psi err_phase err_geocent_time err_sky_location"
     )
 
-    assert np.savetxt.call_args.args[0].name == "Errors_ET_ET_Saxony_test_SNR10.txt"
+    assert np.savetxt.call_args.args[0].name == "Errors_ET_Sardinia_ET_Saxony_test_SNR10.txt"
     reference.check(
         "fisher_output_ET2L_TaylorF2_sky",
         header.split(),
@@ -183,9 +183,9 @@ def test_fisher_analysis_output_nosky(mocker, reference):
     fisher_parameters.remove('redshift')
     fisher_parameters.remove('dec')
 
-    # 2L network: ET in Sardinia and ET_Saxony
+    # 2L network: ET_Sardinia and ET_Saxony
     network = Network(
-        detector_ids=["ET", "ET_Saxony"],
+        detector_ids=["ET_Sardinia", "ET_Saxony"],
     )
 
     mocker.patch("numpy.savetxt")
@@ -207,7 +207,7 @@ def test_fisher_analysis_output_nosky(mocker, reference):
         "err_psi err_phase err_geocent_time"
     )
 
-    assert np.savetxt.call_args.args[0].name == "Errors_ET_ET_Saxony_test_SNR10.txt"
+    assert np.savetxt.call_args.args[0].name == "Errors_ET_Sardinia_ET_Saxony_test_SNR10.txt"
     reference.check(
         "fisher_output_ET2L_TaylorF2_nosky",
         header.split(),
@@ -246,7 +246,7 @@ def test_saving_matrices(mocker):
     fisher_parameters = list(params.keys())
 
     network = Network(
-        detector_ids=["ET"],
+        detector_ids=["ET_Sardinia"],
     )
 
     mocker.patch("numpy.save")
@@ -262,5 +262,5 @@ def test_saving_matrices(mocker):
         save_matrices=True
     )
     
-    assert np.save.call_args_list[0].args[0].name == "fisher_matrices_ET_test_SNR10.npy"
-    assert np.save.call_args_list[1].args[0].name == "inv_fisher_matrices_ET_test_SNR10.npy"
+    assert np.save.call_args_list[0].args[0].name == "fisher_matrices_ET_Sardinia_test_SNR10.npy"
+    assert np.save.call_args_list[1].args[0].name == "inv_fisher_matrices_ET_Sardinia_test_SNR10.npy"

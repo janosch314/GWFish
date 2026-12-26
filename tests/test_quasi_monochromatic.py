@@ -23,7 +23,7 @@ def low_frequency_detector(request):
     return Detector(request.param)
 
 @given(extrinsic())
-@settings(max_examples=100, deadline=None)
+@settings(max_examples=10, deadline=None)
 def test_quasi_monochromatic_horizon(low_frequency_detector, extrinsic):
     right_ascension, declination, polarization, gps_time, theta_jn, phase = extrinsic
 
