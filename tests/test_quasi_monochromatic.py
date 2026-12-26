@@ -202,3 +202,68 @@ def test_redefine_tf_vectors_is_deprecated():
     detector = Detector('LISA')
     with pytest.warns(DeprecationWarning, match='redefine_tf_vectors'):
         compute_SNR(dwd(), detector, redefine_tf_vectors=True)
+
+
+@pytest.mark.parametrize('m1, m2, contact, roche', [(0.6, 0.6, 57.3e-3, 37.8e-3), (1.0, 0.8, 115.1e-3, 59.1e-3)])
+def test_dwd_merger_frequency(m1, m2, contact, roche):
+    """The contact and Roche scenarios of Benetti et al. (2026)."""
+    assert sg.dwd_merger_frequency(m1, m2, 'contact') == pytest.approx(contact, abs=1e-4)
+    assert sg.dwd_merger_frequency(m1, m2, 'roche') == pytest.approx(roche, abs=1e-4)
+    for scenario in ['contact', 'roche']:
+        assert sg.dwd_merger_frequency(m1, m2, scenario) == sg.dwd_merger_frequency(m2, m1, scenario)
+        assert sg.dwd_merger_frequency(m1, m2, scenario, redshift=0.1) \
+            == pytest.approx(sg.dwd_merger_frequency(m1, m2, scenario) / 1.1)
+    assert np.isnan(sg.dwd_merger_frequency(1.5, 0.8))
+    with pytest.raises(ValueError):
+        sg.dwd_merger_frequency(m1, m2, 'tidal')
+
+
+def test_dwd_merger_frequency_of():
+    """Any of GWFish's mass parameters, for a signal or a population."""
+    import pandas as pd
+    m1, m2 = 1.0, 0.8
+    expected = sg.dwd_merger_frequency(m1, m2, 'contact')
+    chirp_mass = (m1 * m2) ** 0.6 / (m1 + m2) ** 0.2
+    assert sg.dwd_merger_frequency_of({'mass_1': m1, 'mass_2': m2}) == pytest.approx(expected)
+    assert sg.dwd_merger_frequency_of({'chirp_mass': chirp_mass, 'mass_ratio': m2 / m1}) == pytest.approx(expected)
+    assert sg.dwd_merger_frequency_of({'mass_1_source': m1, 'mass_2_source': m2, 'redshift': 0.01}) \
+        == pytest.approx(expected / 1.01)
+    population = pd.DataFrame({'mass_1': [m1, 0.6], 'mass_2': [m2, 0.6]})
+    np.testing.assert_allclose(sg.dwd_merger_frequency_of(population, 'roche'),
+                               sg.dwd_merger_frequency([m1, 0.6], [m2, 0.6], 'roche'))
+
+
+def test_cutoff_ends_time_domain_signal():
+    """A signal with f0 ends at max_frequency_cutoff: ending halfway through LISA's observation
+    (two of its four years), it keeps half of its SNR squared."""
+    detector = Detector('LISA')
+    T = detector.mission_lifetime
+    params = dwd(fdot=1e-15)
+    cutoff = params['f0'] + params['fdot'] * T / 2
+
+    full, full_grid = sg.detector_signal(params, detector)
+    ended, grid = sg.detector_signal({**params, 'max_frequency_cutoff': cutoff}, detector)
+
+    assert grid.signal_end == pytest.approx(T / 2)
+    assert grid.frequencyvector[-1] > cutoff  # the grid still covers the Doppler width and the sidebands
+    assert snr(detector, ended, grid) ** 2 == pytest.approx(0.5 * snr(detector, full, full_grid) ** 2, rel=0.03)
+    # no cutoff (NaN or inf): the signal does not end
+    for no_cutoff in [np.nan, np.inf]:
+        assert sg.signal_grid({**params, 'max_frequency_cutoff': no_cutoff}, detector).signal_end is None
+
+
+def test_cutoff_below_f0():
+    """A signal whose cutoff is below f0 has ended before the observation."""
+    detector = Detector('LGWA')
+    signal, grid = sg.detector_signal(dwd(max_frequency_cutoff=4e-3), detector)
+    assert len(grid.frequencyvector) == 0
+    assert snr(detector, signal, grid) == 0
+
+
+def test_no_automatic_cutoff():
+    """Without max_frequency_cutoff an f0 signal does not end, even past the contact of its white dwarfs."""
+    detector = Detector('LGWA')
+    params = dwd(f0=0.0565, luminosity_distance=1e-2, geocent_time=1.5e9)
+    grid = sg.signal_grid(params, detector)
+    assert grid.signal_end is None
+    assert grid.frequencyvector[-1] > sg.dwd_merger_frequency_of(params, 'contact')

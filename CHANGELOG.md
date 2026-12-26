@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- **End of signals with `f0`, and of double-white-dwarf inspirals**
+    - `max_frequency_cutoff` now also ends signals with `f0` that are simulated in the time domain (it was ignored
+        there): the signal ends when its frequency reaches it; zero signal if `f0` is above it. No automatic cutoff
+    - `signals.dwd_merger_frequency(m1, m2, scenario)` and `signals.dwd_merger_frequency_of(parameters, scenario)`:
+        GW frequency at the end of a double white dwarf's inspiral, `'contact'` or `'roche'` (Benetti et al. 2026,
+        A&A, doi:10.1051/0004-6361/202556940; Eggleton 1983 Roche lobe; degenerate mass-radius relation), to use as
+        `max_frequency_cutoff`
+    - DWD tutorial: a section on the two scenarios, and a binary that reaches contact during LGWA's mission
+    - Horizon tests: no hypothesis deadlines (they could fail depending on the order of the tests)
+
 - New tutorial: SNR and sky localization of a population of double white dwarfs in LGWA and LISA
     (`docs/source/tutorials/tutorial_dwd_population.md`)
 - Doctests and tutorials updated for ET as `ET_Sardinia`, a single 15 km L (they still expected the

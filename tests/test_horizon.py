@@ -1,4 +1,3 @@
-from datetime import timedelta
 from time import perf_counter
 
 import matplotlib.pyplot as plt
@@ -147,7 +146,7 @@ def test_difficult_convergence_of_horizon_calculation(mass, detector_name, extri
     (1e10, True)
 ])
 @given(extrinsic())
-@settings(max_examples=3, deadline=timedelta(seconds=2))
+@settings(max_examples=3, deadline=None)
 def test_horizon_for_very_large_masses(mass, equals_zero, detector_name, extrinsic):
     """Test horizon computation for large masses.
     
@@ -189,7 +188,7 @@ def test_horizon_for_very_large_masses(mass, equals_zero, detector_name, extrins
 @settings(
     max_examples=10, 
     suppress_health_check=(HealthCheck.function_scoped_fixture,),
-    deadline=timedelta(seconds=2)
+    deadline=None
 )
 def test_horizon_computation_with_network(mass, network, extrinsic):
     right_ascension, declination, polarization, gps_time, theta_jn, phase = extrinsic

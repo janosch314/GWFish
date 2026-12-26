@@ -61,6 +61,18 @@ $1/\sqrt{\dot f}$ is longer than the modulation periods, $t(f)$ misrepresents th
 
 The waveform model passed to the GWFish functions is not used for signals with `f0`.
 
+### Where a signal with `f0` ends
+
+A signal with `f0` is evolved for the whole mission, unless the parameter `max_frequency_cutoff` is given:
+the signal then ends when its frequency reaches it (NaN or `inf`: no end), and it is zero if `f0` is already
+above it. For double white dwarfs, `GWFish.modules.signals.dwd_merger_frequency` (from the two masses) and
+`dwd_merger_frequency_of` (from a signal's or a population's parameters) give the end of the inspiral in the two
+scenarios of [Benetti et al. (2026)](https://doi.org/10.1051/0004-6361/202556940): `'contact'`, when the two white
+dwarfs touch, and `'roche'`, when the lighter one fills its Roche lobe (Eggleton 1983), with the white-dwarf radii
+from the mass-radius relation of degenerate matter. GWFish does not apply them by itself: the masses alone do not
+tell white dwarfs from neutron stars, which can also be lighter than the Chandrasekhar mass.
+The [double white dwarf tutorial](../tutorials/tutorial_dwd_population.md) shows how to use them.
+
 ## `redefine_tf_vectors`
 
 This parameter of earlier versions of `GWFish` is deprecated: it has no effect, since each signal

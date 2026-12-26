@@ -15,7 +15,8 @@ The parameters used to describe a {term}`CBC` within `GWFish` are as follows:
 - `'geocent_time'`: the time of merger, expressed as [GPS time](https://www.andrews.edu/~tzs/timeconv/timeconvert.php?);
     for signals with `'f0'`, the start of the observation;
 - `'max_frequency_cutoff'`: a maximum frequency at which to cut off the waveform, in Hz
-    (the time of merger stays `'geocent_time'`);
+    (the time of merger stays `'geocent_time'`); for signals with `'f0'`, the frequency at which the signal
+    ends, for example the end of a double white dwarf's inspiral from `GWFish.modules.signals.dwd_merger_frequency_of`;
 - `'f0'`: for slowly evolving binaries such as double white dwarfs, the gravitational-wave frequency
     at `'geocent_time'`, in Hz; such signals are simulated over the detector's mission lifetime
     (see [signal duration and frequency grids](../explanation/temporal_truncation.md));
