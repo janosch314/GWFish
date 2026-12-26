@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- New tutorial: SNR and sky localization of a population of double white dwarfs in LGWA and LISA
+    (`docs/source/tutorials/tutorial_dwd_population.md`)
 - Doctests and tutorials updated for ET as `ET_Sardinia`, a single 15 km L (they still expected the
     triangle's numbers and the name `ET`); the posterior-sampling tutorial uses the 2L network
     (`ET_Sardinia` + `ET_Saxony`), and its two Bilby runs were redone
