@@ -80,7 +80,7 @@ the first one.
 >>> from GWFish.modules.detection import Network, projection, SNR
 >>> from GWFish.modules.waveforms import IMRPhenomD
 
->>> network = Network(['ET'])
+>>> network = Network(['ET_Sardinia'])
 >>> detector = network.detectors[0]
 >>> frequencyvector = detector.frequencyvector
 

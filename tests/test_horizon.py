@@ -17,8 +17,8 @@ from GWFish.modules.horizon import (MIN_REDSHIFT, compute_SNR,
 
 @pytest.fixture
 def network():
-    # return Network(detector_ids=['ET'])
-    return Network(detector_ids=['ET', 'CE20'])
+    # return Network(detector_ids=['ET_Sardinia'])
+    return Network(detector_ids=['ET_Sardinia', 'CE20'])
 
 @st.composite
 def extrinsic(draw):
@@ -316,9 +316,9 @@ def test_horizon_with_network_against_single_detector(mass):
         'dec': 1.5
     }
     
-    et_lgwa_network = Network(['ET', 'LGWA'])
-    et_network = Network(['ET'])
-    et_detector = Detector('ET')
+    et_lgwa_network = Network(['ET_Sardinia', 'LGWA'])
+    et_network = Network(['ET_Sardinia'])
+    et_detector = Detector('ET_Sardinia')
     
     d1, z1 = horizon(params, et_detector)
     d2, z2 = horizon(params, et_network)
@@ -334,7 +334,7 @@ def test_horizon_with_network_against_single_detector(mass):
 
 @pytest.mark.skip('Very slow test')
 
-@pytest.mark.parametrize('detector_name', ['ET', 'LGWA', 'VIR'])
+@pytest.mark.parametrize('detector_name', ['ET_Sardinia', 'LGWA', 'VIR'])
 def test_best_position_makes_sense(detector_name, plot):
     base_params = {
         'mass_1_source': 1.4,

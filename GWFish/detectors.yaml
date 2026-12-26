@@ -1,4 +1,4 @@
-ET:
+ET_Sardinia:
         lat:              (40 + 31. / 60 ) * np.pi / 180.
         lon:              (9 + 25. / 60) * np.pi / 180.
         opening_angle:    np.pi / 2.

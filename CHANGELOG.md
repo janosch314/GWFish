@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- **Renamed detector:** `ET` is now `ET_Sardinia` (the L in Sardinia, next to `ET_Saxony`); use
+    `Detector('ET_Sardinia')` and `Network(['ET_Sardinia', ...])`. Output files are named after it,
+    e.g. `Errors_ET_Sardinia_<population>_SNR<x>.txt`. Tests, tutorials, notebooks and docs are updated
+
 - Faster ephemerides for LGWA and LISA
     - The barycentric positions of the Moon (LGWA) and of the Earth and the Sun (LISA) are
         cached on a fixed grid and shared by all components and detectors for the whole session;

@@ -24,7 +24,7 @@ def test_max_f_cutoff_170817():
         'max_frequency_cutoff': 400,
     }
     
-    detector = Detector('ET')
+    detector = Detector('ET_Sardinia')
 
     data_params = {
         'frequencyvector': detector.frequencyvector,

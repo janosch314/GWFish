@@ -16,7 +16,7 @@ Example
 ...     'theta_jn': 0.5, 'ra': 1., 'dec': 0.3, 'psi': 0.2, 'phase': 0.,
 ...     'geocent_time': 1.8e9,
 ... }
->>> likelihood = ZeroNoiseLikelihood(Network(['ET']), injection, waveform_model='IMRPhenomD')
+>>> likelihood = ZeroNoiseLikelihood(Network(['ET_Sardinia']), injection, waveform_model='IMRPhenomD')
 >>> print(f'{likelihood.network_snr():.0f}')
 145
 >>> abs(likelihood.log_likelihood(injection)) < 1e-6
