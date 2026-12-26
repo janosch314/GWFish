@@ -18,7 +18,7 @@ Example
 ... }
 >>> likelihood = ZeroNoiseLikelihood(Network(['ET_Sardinia']), injection, waveform_model='IMRPhenomD')
 >>> print(f'{likelihood.network_snr():.0f}')
-145
+103
 >>> abs(likelihood.log_likelihood(injection)) < 1e-6
 True
 >>> likelihood.log_likelihood({'luminosity_distance': 420.}) < 0

@@ -196,7 +196,7 @@ class Network:
     ```
     >>> network = Network(['ET_Sardinia', 'CE20'])
     >>> print(network.name)
-    ET_CE20
+    ET_Sardinia_CE20
     
     ```
     

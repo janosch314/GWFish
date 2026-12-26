@@ -67,7 +67,7 @@ Once we have this population dictionary, we can compute the required errors by d
 ... )
 
 >>> print(f'{snr[0]:.0f}')
-283
+266
 
 >>> print(f'{errors[0].shape}')
 (9,)
@@ -106,28 +106,28 @@ The `errors` array contains the one-sigma errors for all the parameters included
 ```python
 >>> for name, error in zip(parameters.keys(), errors[0]):
 ...     print(f'{name}: {error:.2e}') 
-mass_1: 1.85e-03
-mass_2: 1.69e-03
-luminosity_distance: 4.76e+01
-theta_jn: 2.08e-01
-ra: 7.37e-03
-dec: 2.61e-03
-psi: 4.75e-01
-phase: 4.78e-01
-geocent_time: 3.01e-05
+mass_1: 2.15e-03
+mass_2: 1.96e-03
+luminosity_distance: 1.97e+02
+theta_jn: 8.55e-01
+ra: 1.69e-02
+dec: 6.89e-03
+psi: 1.72e+00
+phase: 1.73e+00
+geocent_time: 4.66e-05
 
 ```
 
-So, for example, the error in distance is `47.6`, in the same units as the distance parameter: the estimated error is $\sigma_{d_L} \approx 47.6 \text{Mpc}$.
+So, for example, the error in distance is `197`, in the same units as the distance parameter: the estimated error is $\sigma_{d_L} \approx 197 \text{Mpc}$.
 
 The sky localization error is given separately: 
 
 ```python
 >>> from GWFish.modules.fishermatrix import sky_localization_percentile_factor
 >>> print(f'{sky_localization[0]:.2e}')
-4.04e-05
+1.91e-04
 >>> print(f'{sky_localization[0] * sky_localization_percentile_factor():.2e}')
-6.11e-01
+2.89e+00
 
 ```
 
@@ -138,7 +138,7 @@ terms of the $90\%$ sky area.
 This computation is common enough for these analysis that GWFish includes a [convenience function](#utility-functions) for it, labelled `sky_localization_percentile_factor`.
 
 With the conversion done, we can say that the $90\%$ sky area for this (very loud
-signal) is expected to be about $\Delta \Omega _{90\%} \approx 0.61 \text{deg}^2$.
+signal) is expected to be about $\Delta \Omega _{90\%} \approx 2.9 \text{deg}^2$.
 
 
 ```{note}
