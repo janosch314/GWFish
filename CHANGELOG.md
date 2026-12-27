@@ -17,7 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
         approximation) and lunar detectors; detectors with a frequency-dependent response (LISA) raise an error
     - `theta_jn` and `phase` are the viewing angles in the source's frame, `geocent_time` the time of the series'
         zero; `luminosity_distance` and `redshift` scale and stretch the strain
-    - New tutorial `docs/source/tutorials/tutorial_tabulated_strain.md` (a toy supernova in ET 2L + CE40)
+    - New tutorial `docs/source/tutorials/tutorial_tabulated_strain.md` (a toy supernova in ET 2L + CE40, read
+        from files of Qdd and of h D)
     - Tests: conventions of the three forms (modes against LAL's polarizations), an analytic pulse in CE40 and LGWA,
         distance, redshift and time shifts, a LAL time series against GWFish's frequency-domain model (SNR within
         0.2%, Fisher errors within 5%)

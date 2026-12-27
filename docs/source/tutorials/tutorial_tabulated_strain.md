@@ -101,6 +101,58 @@ theta = 90 deg: max |h+| 2.7e-22, max |hx| 1.6e-38 at 10 kpc
 factor 100 for 10 kpc. Seen along the axis, the bar gives both polarizations, circularly; seen from the
 equator, only $h_+$ (up to rounding), and the bounce adds to it.
 
+## Reading a strain from a file
+
+Simulation results are usually published as text tables. Two common layouts are a table of $\ddot Q_{ij}$
+(time and the six components) and a table of the polarizations multiplied by the distance, $h_+ D$ and
+$h_\times D$, often in cm, for one or a few viewing directions. To show both, we first write our toy
+supernova into two such files, in a temporary folder:
+
+```python
+>>> import os, tempfile
+>>> folder = tempfile.mkdtemp()
+>>> six = np.stack([Qdd[:, 0, 0], Qdd[:, 0, 1], Qdd[:, 0, 2], Qdd[:, 1, 1], Qdd[:, 1, 2], Qdd[:, 2, 2]], axis=-1)
+>>> np.savetxt(os.path.join(folder, 'quadrupole.dat'), np.column_stack([t, six]),
+...            header='t [s]  Qdd_xx  Qdd_xy  Qdd_xz  Qdd_yy  Qdd_yz  Qdd_zz [kg m^2 s^-2]')
+>>> h_plus, h_cross = supernova.polarizations(np.pi / 2, 0.)   # equator, at 1 Mpc
+>>> Mpc_in_cm = 3.0857e24
+>>> np.savetxt(os.path.join(folder, 'equator.dat'), np.column_stack([t, h_plus * Mpc_in_cm, h_cross * Mpc_in_cm]),
+...            header='t [s]  h_+ D [cm]  h_x D [cm]')
+
+```
+
+Reading them back takes `numpy.loadtxt` (which skips the `#` header lines) and one of the constructors.
+The quadrupole table goes to `from_quadrupole` as its six columns; for the polarizations, $h D$ in cm is
+the strain at a distance of 1 cm, that is $1/(3.0857\times10^{24})$ Mpc:
+
+```python
+>>> table = np.loadtxt(os.path.join(folder, 'quadrupole.dat'))
+>>> from_file = TabulatedStrain.from_quadrupole(table[:, 0], table[:, 1:])
+
+>>> t_file, hD_plus, hD_cross = np.loadtxt(os.path.join(folder, 'equator.dat'), unpack=True)
+>>> equator = TabulatedStrain.from_polarizations(t_file, hD_plus, hD_cross, distance=1 / Mpc_in_cm)
+
+>>> for name, strain, theta_jn in [('quadrupole', supernova, np.pi / 2), ('quadrupole file', from_file, np.pi / 2),
+...                                ('h D file', equator, 0.)]:
+...     h = strain.polarizations(theta_jn, 0.)[0] * strain.distance / 0.01   # at 10 kpc
+...     print(f'{name}: max |h+| {np.max(np.abs(h)):.4e} at 10 kpc')
+quadrupole: max |h+| 2.6771e-22 at 10 kpc
+quadrupole file: max |h+| 2.6771e-22 at 10 kpc
+h D file: max |h+| 2.6771e-22 at 10 kpc
+
+```
+
+A table of modes, for example the real and imaginary parts of $h_{20}$ and $h_{22}$ times the distance,
+goes the same way: `from_modes(t, {(2, 0): re20 + 1j * im20, (2, 2): re22 + 1j * im22}, distance)`.
+Check the units of the table and its time origin (here the bounce, which `geocent_time` then refers
+to); if the times are not uniform, as in some simulation outputs, GWFish resamples them.
+
+```python
+>>> import shutil
+>>> shutil.rmtree(folder)
+
+```
+
 ## SNR in a detector network
 
 The strain takes the place of the waveform model. GWFish projects it onto each detector sample by
