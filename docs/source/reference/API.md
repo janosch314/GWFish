@@ -26,6 +26,11 @@ render_plugin = "myst"
 no_index = true
 ```
 
+```{autodoc2-object} GWFish.modules.tabulated.TabulatedStrain
+render_plugin = "myst"
+no_index = true
+```
+
 ```{autodoc2-object} GWFish.modules.signals.dwd_merger_frequency
 render_plugin = "myst"
 no_index = true

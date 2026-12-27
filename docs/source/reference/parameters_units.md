@@ -34,6 +34,22 @@ The parameters used to describe a {term}`CBC` within `GWFish` are as follows:
 - `'lambda_2'`: tidal polarizability $\Lambda_2$ of the secondary (compact) star,
     not available for all approximants.
 
+## Signals from tabulated strains
+
+For a signal given as a `GWFish.modules.tabulated.TabulatedStrain` (passed as `waveform_model`, see
+the [tutorial on simulated strain data](../tutorials/tutorial_tabulated_strain.md)), no masses are
+needed, and the parameters mean:
+
+- `'theta_jn'`, `'phase'`: the polar angle and the azimuth of the line of sight in the source's frame, in
+    radians, for strains made with `from_quadrupole` or `from_modes` (`from_polarizations` ignores them);
+    for a pure $l=2$, $m=\pm 2$ emission, as from a binary, the angular dependence is that of a binary;
+- `'psi'`: the rotation of the polarization basis about the line of sight, in radians;
+- `'ra'`, `'dec'`: the position on the sky, in radians;
+- `'geocent_time'`: the GPS time at the geocenter of the series' time zero (for a supernova, typically the
+    core bounce);
+- `'luminosity_distance'`: in Mpc; the strain is scaled from its own distance;
+- `'redshift'`: optional, default 0: the signal is stretched by $1+z$ in time and scaled by $1+z$ in amplitude.
+
 [!WARNING]
 There are different combinations of masses that can be passed as input in `GWFish`:
 - `chirp_mass`, `mass_ratio`: as described above
