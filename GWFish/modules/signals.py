@@ -49,6 +49,7 @@ from scipy.fft import fft, next_fast_len
 from . import auxiliary as aux
 from . import constants as cst
 from . import detection as det
+from . import tabulated as tab
 from . import waveforms as wf
 
 SOLAR_RADIUS = 6.957e8  # m
@@ -89,7 +90,8 @@ class SignalGrid:
     """The frequency grid of a signal, and how its signal is computed.
 
     :attr frequencyvector: the frequencies, in Hz (1D)
-    :attr method: ``'frequency_domain'`` (projection at t(f)) or ``'time_domain'``
+    :attr method: ``'frequency_domain'`` (projection at t(f)), ``'time_domain'`` (signals with f0)
+        or ``'broadband'`` (tabulated strains, see `GWFish.modules.tabulated`)
     :attr t_start, duration, n_samples, carrier, bins: the time series of a time-domain
         signal: start (GPS), length, number of samples, the frequency at which it is
         demodulated, and the indices of the Fourier bins that make up the grid
@@ -364,8 +366,13 @@ def _f0_grid(parameters, detector):
                       signal_end=signal_end)
 
 
-def signal_grid(parameters, detector):
-    """The frequency grid of a signal in a detector (see the module's description)."""
+def signal_grid(parameters, detector, waveform_model=None):
+    """The frequency grid of a signal in a detector (see the module's description).
+
+    :param waveform_model: a `GWFish.modules.tabulated.TabulatedStrain` gives the grid of that strain
+    """
+    if isinstance(waveform_model, tab.TabulatedStrain):
+        return tab.broadband_grid(parameters, detector, waveform_model)
     if has_f0(parameters):
         return _f0_grid(parameters, detector)
     return _frequency_domain_grid(parameters, detector)
@@ -495,7 +502,8 @@ def detector_signal(parameters, detector, waveform_model=wf.DEFAULT_WAVEFORM_MOD
 
     :param parameters: the signal's parameters (dict or pandas Series)
     :param detector: a `Detector`
-    :param waveform_model: the waveform model, for signals without f0 (see the module's description)
+    :param waveform_model: the waveform model, for signals without f0 (see the module's description),
+        or a `GWFish.modules.tabulated.TabulatedStrain`
     :param waveform_class: the waveform class, for signals without f0
     :param f_ref: reference frequency, for signals without f0
     :param grid: the grid to compute the signal on (default: the signal's own, from `signal_grid`);
@@ -504,8 +512,14 @@ def detector_signal(parameters, detector, waveform_model=wf.DEFAULT_WAVEFORM_MOD
     :return: (signal of shape (number of frequencies, number of components), `SignalGrid`)
     """
     if grid is None:
-        grid = signal_grid(parameters, detector)
+        grid = signal_grid(parameters, detector, waveform_model)
     n_components = len(detector.components)
+
+    if grid.method == 'broadband':
+        if not isinstance(waveform_model, tab.TabulatedStrain):
+            raise ValueError('A broadband grid needs a TabulatedStrain as waveform_model.')
+        return tab.broadband_signal(parameters, detector, waveform_model, grid,
+                                    long_wavelength_approx=long_wavelength_approx), grid
 
     if grid.method == 'time_domain':
         if len(grid.frequencyvector) == 0:

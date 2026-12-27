@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- **Signals from tabulated strains** (new module `GWFish.modules.tabulated`), for sources known only from
+    simulations, such as core-collapse supernovae (replaces PR #93)
+    - `TabulatedStrain.from_quadrupole(t, Qdd)`, `.from_modes(t, {(2, m): h_2m}, distance)` (LAL's spin-weighted
+        harmonics) and `.from_polarizations(t, h_plus, h_cross, distance)`; non-uniform times are resampled, the ends
+        tapered (`window`)
+    - Passed as `waveform_model` to `detector_signal`, the Fisher-matrix functions, horizons and the likelihood. The
+        strain is projected onto the detector sample by sample (antenna pattern and delay at each time, so signals of
+        any length), then Fourier transformed; new grid method `'broadband'`. Earth detectors (long-wavelength
+        approximation) and lunar detectors; detectors with a frequency-dependent response (LISA) raise an error
+    - `theta_jn` and `phase` are the viewing angles in the source's frame, `geocent_time` the time of the series'
+        zero; `luminosity_distance` and `redshift` scale and stretch the strain
+    - New tutorial `docs/source/tutorials/tutorial_tabulated_strain.md` (a toy supernova in ET 2L + CE40)
+    - Tests: conventions of the three forms (modes against LAL's polarizations), an analytic pulse in CE40 and LGWA,
+        distance, redshift and time shifts, a LAL time series against GWFish's frequency-domain model (SNR within
+        0.2%, Fisher errors within 5%)
+
 - **End of signals with `f0`, and of double-white-dwarf inspirals**
     - `max_frequency_cutoff` now also ends signals with `f0` that are simulated in the time domain (it was ignored
         there): the signal ends when its frequency reaches it; zero signal if `f0` is above it. No automatic cutoff

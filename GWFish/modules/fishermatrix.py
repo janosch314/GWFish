@@ -96,11 +96,12 @@ class Derivative:
 
         # all derivatives are evaluated on the grid of the signal at the central parameters
         if grid is None:
-            grid = sig.signal_grid(parameters, detector)
+            grid = sig.signal_grid(parameters, detector, waveform)
         self.grid = grid
         self.frequencyvector = grid.frequencyvector[:, np.newaxis]
-        # signals with f0 (or treated as such) get numerical derivatives of `detector_signal`
-        self.numerical = sig.has_f0(parameters)
+        # signals with f0 (or treated as such) and tabulated strains get numerical derivatives
+        # of `detector_signal`
+        self.numerical = sig.has_f0(parameters) or grid.method == 'broadband'
 
         self.data_params = {'frequencyvector': self.frequencyvector, 'f_ref': f_ref}
         self.waveform_object = None if self.numerical else waveform_class(waveform, parameters, self.data_params)
@@ -161,6 +162,8 @@ class Derivative:
         the signal's phase by about PHASE_STEP over the observation.
         """
         masses = ['chirp_mass', 'chirp_mass_source', 'mass_1', 'mass_2', 'mass_1_source', 'mass_2_source']
+        if self.numerical and self.grid.method == 'broadband':
+            return np.maximum(self.eps, self.eps * np.abs(pv))
         if self.numerical:
             grid = self.grid
             f_max = np.max(grid.frequencyvector) if len(grid.frequencyvector) else 1.
@@ -185,7 +188,9 @@ class Derivative:
         """
         if target_parameter == 'luminosity_distance':
             derivative = -1. / self.local_params[target_parameter] * self.projection_at_parameters
-        elif target_parameter == 'geocent_time' and not self.numerical:
+        elif target_parameter == 'geocent_time' and (not self.numerical or self.grid.method == 'broadband'):
+            # a tabulated strain moves in time as a whole (the change of the antenna pattern over
+            # the shift is negligible), and a numerical step would be lost in the GPS time's rounding
             derivative = -2j * np.pi * self.frequencyvector * self.projection_at_parameters
         else:
             pv = self.local_params[target_parameter]

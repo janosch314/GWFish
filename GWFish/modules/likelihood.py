@@ -65,7 +65,8 @@ class ZeroNoiseLikelihood:
         self.waveform_class = waveform_class
         self.f_ref = f_ref
         # data and templates on the frequency grids of the injection
-        self.grids = [sig.signal_grid(self.injection_parameters, detector) for detector in network.detectors]
+        self.grids = [sig.signal_grid(self.injection_parameters, detector, waveform_model)
+                      for detector in network.detectors]
         self.data = [self._signal(detector, grid, self.injection_parameters)
                      for detector, grid in zip(network.detectors, self.grids)]
 
