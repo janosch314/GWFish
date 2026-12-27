@@ -21,8 +21,13 @@ project = 'GWFish'
 copyright = '2022, Jan Harms'
 author = 'Jan Harms'
 
-# The full version, including alpha/beta/rc tags
-release = '0.1.0'
+# The full version, including alpha/beta/rc tags: GWFish's version in pyproject.toml
+import re
+from pathlib import Path
+
+_pyproject = (Path(__file__).resolve().parents[2] / 'pyproject.toml').read_text()
+release = re.search(r'^version\s*=\s*"([^"]+)"', _pyproject, re.MULTILINE).group(1)
+version = '.'.join(release.split('.')[:2])
 
 
 # -- General configuration ---------------------------------------------------
