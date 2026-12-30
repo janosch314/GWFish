@@ -5,7 +5,9 @@
 <p align="center">
   <img src="gwfish-1.png" width="200" title="Logo">
 </p>
-Simulation of gravitational-wave detector networks with Fisher-matrix PE
+Simulation of gravitational-wave detector networks with Fisher-matrix PE.
+
+GWFish also comes with a [PyPI release (12/2026)](https://pypi.org/project/GWFish/), but it is recommended to work with the version on the github repository to profit from the latest updates.
 
 Shield: [![CC BY 4.0][cc-by-shield]][cc-by]
 
